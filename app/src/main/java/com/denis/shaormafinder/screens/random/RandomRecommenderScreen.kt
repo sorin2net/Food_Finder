@@ -299,7 +299,7 @@ private fun StoreDisplayCard(
             )
         }
 
-        com.denis.shaormafinder.screens.common.RatingPriceLine(
+        com.denis.shaormafinder.screens.common.PriceLine(
             store = store,
             modifier = Modifier.padding(top = 4.dp)
         )

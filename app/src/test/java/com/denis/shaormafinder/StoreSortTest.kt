@@ -8,14 +8,14 @@ import org.junit.Test
 
 class StoreSortTest {
 
-    private fun s(key: String, distance: Float, price: Int = 0, rating: Double = 0.0, count: Int = 0) =
-        StoreModel(firebaseKey = key, AvgPrice = price, Rating = rating, RatingCount = count)
+    private fun s(key: String, distance: Float, price: Int = 0) =
+        StoreModel(firebaseKey = key, AvgPrice = price)
             .apply { distanceToUser = distance }
 
     private val stores = listOf(
-        s("far_cheap", 5_000f, price = 30, rating = 4.2, count = 100),
-        s("near_noprice", 100f, rating = 4.8, count = 10),
-        s("mid", 1_000f, price = 40, rating = 4.8, count = 500),
+        s("far_cheap", 5_000f, price = 30),
+        s("near_noprice", 100f),
+        s("mid", 1_000f, price = 40),
         s("unknown_location", -1f, price = 35)
     )
 
@@ -32,9 +32,10 @@ class StoreSortTest {
     }
 
     @Test
-    fun byRatingThenReviewCount() {
-        assertEquals(listOf("mid", "near_noprice", "far_cheap", "unknown_location"),
-            StoreSort.RATING.sort(stores).map { it.firebaseKey })
+    fun ratingSortRemoved() {
+        assertEquals(listOf(StoreSort.DISTANCE, StoreSort.PRICE), StoreSort.entries.toList())
+        // O sortare salvată înainte de v1.2 ("RATING") revine la distanță.
+        assertEquals(StoreSort.DISTANCE, StoreSort.fromName("RATING"))
     }
 
     @Test

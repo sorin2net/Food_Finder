@@ -45,7 +45,7 @@ data class StoreModel(
     var AvgPrice: Int = 0,
     /** Ce produs are prețul de mai sus, de ex. "Shaorma mare de pui" (gol = "Shaorma"). */
     var PriceLabel: String = "",
-    /** Nota de pe o platformă publică (1.0 - 5.0, 0 = necunoscută). */
+    /** Nefolosite din v1.2 (sortarea după rating a fost scoasă). Coloanele rămân în baza locală. */
     var Rating: Double = 0.0,
     /** Câte recenzii are nota (0 = necunoscut). */
     var RatingCount: Int = 0,
@@ -57,7 +57,9 @@ data class StoreModel(
      * Program pe zile (opțional): chei mon..sun, valori ca "10:00 - 22:00" sau "închis".
      * Dacă lipsește, se folosește câmpul Hours (același program în fiecare zi).
      */
-    var Schedule: Map<String, String> = emptyMap()
+    var Schedule: Map<String, String> = emptyMap(),
+    /** v1.2: orașul din Firebase "StoresByCity/<CityKey>" din care a venit localul (gol = nodul vechi "Stores"). */
+    var CityKey: String = ""
 ) : Serializable {
 
     @Ignore

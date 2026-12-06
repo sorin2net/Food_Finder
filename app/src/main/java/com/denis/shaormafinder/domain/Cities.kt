@@ -64,4 +64,85 @@ object Cities {
         value.startsWith("city:") -> Selection.Specific(value.removePrefix("city:"))
         else -> Selection.NearMe
     }
+
+    // ---------- v1.2: localurile se descarcă pe orașe (Firebase: Cities + StoresByCity) ----------
+
+    /** Un oraș din nodul "Cities": cheia (slug) e și numele nodului din "StoresByCity". */
+    data class CityInfo(
+        val slug: String,
+        val name: String,
+        val latitude: Double,
+        val longitude: Double,
+        val count: Int
+    )
+
+    /** Distanța în metri între două puncte (formula haversine). */
+    fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2).let { it * it } +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLng / 2).let { it * it }
+        return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    /** Orașul cu centrul cel mai apropiat de utilizator, dacă e la cel mult 50 km. */
+    fun nearestCityInfo(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? =
+        cities.minByOrNull { distanceMeters(lat, lng, it.latitude, it.longitude) }
+            ?.takeIf { distanceMeters(lat, lng, it.latitude, it.longitude) <= NEAR_ME_MAX_DISTANCE_METERS }
+
+    fun findByName(cities: List<CityInfo>, name: String): CityInfo? =
+        cities.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /**
+     * Ce orașe trebuie descărcate pentru alegerea curentă.
+     * null = încă nu știm ("Lângă mine" cu locația permisă, dar fără poziție deocamdată).
+     */
+    fun slugsToLoad(
+        selection: Selection,
+        cities: List<CityInfo>,
+        userLat: Double?,
+        userLng: Double?,
+        hasLocationPermission: Boolean
+    ): List<String>? {
+        val all = cities.map { it.slug }
+        return when (selection) {
+            Selection.All -> all
+            is Selection.Specific -> findByName(cities, selection.name)?.let { listOf(it.slug) } ?: all
+            Selection.NearMe -> when {
+                userLat != null && userLng != null ->
+                    nearestCityInfo(cities, userLat, userLng)?.let { listOf(it.slug) } ?: all
+                hasLocationPermission -> null
+                else -> all
+            }
+        }
+    }
+
+    /** Lista de orașe salvată pe telefon (o linie pe oraș, câmpuri separate prin tab). */
+    fun encodeIndex(cities: List<CityInfo>): String =
+        cities.joinToString("\n") { listOf(it.slug, it.name, it.latitude, it.longitude, it.count).joinToString("\t") }
+
+    fun decodeIndex(text: String?): List<CityInfo> =
+        text.orEmpty().lines().mapNotNull { line ->
+            val p = line.split("\t")
+            if (p.size != 5) return@mapNotNull null
+            CityInfo(
+                slug = p[0],
+                name = p[1],
+                latitude = p[2].toDoubleOrNull() ?: return@mapNotNull null,
+                longitude = p[3].toDoubleOrNull() ?: return@mapNotNull null,
+                count = p[4].toIntOrNull() ?: 0
+            )
+        }
+
+    /** Transformă nodul "Cities" din Firebase (slug -> Map) în listă; orașele fără coordonate sunt ignorate. */
+    fun parseIndex(raw: Map<*, *>?): List<CityInfo> =
+        raw.orEmpty().mapNotNull { (key, value) ->
+            val slug = key as? String ?: return@mapNotNull null
+            val m = value as? Map<*, *> ?: return@mapNotNull null
+            val lat = (m["Latitude"] as? Number)?.toDouble() ?: return@mapNotNull null
+            val lng = (m["Longitude"] as? Number)?.toDouble() ?: return@mapNotNull null
+            val name = (m["Name"] as? String)?.trim().orEmpty().ifEmpty { return@mapNotNull null }
+            CityInfo(slug, name, lat, lng, (m["Count"] as? Number)?.toInt() ?: 0)
+        }.sortedWith(compareByDescending<CityInfo> { it.count }.thenBy { it.name })
 }

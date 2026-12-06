@@ -17,7 +17,7 @@ import com.denis.shaormafinder.domain.*
         SubCategoryModel::class,
         CacheMetadata::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -94,6 +94,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v1.2: localurile se descarcă pe orașe; ținem minte orașul fiecărui local
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE stores ADD COLUMN CityKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -108,7 +115,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     //.fallbackToDestructiveMigration()
                     .build()

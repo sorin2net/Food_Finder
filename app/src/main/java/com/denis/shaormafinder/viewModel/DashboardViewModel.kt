@@ -58,7 +58,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val liveAllStores = mutableStateListOf<StoreModel>()
     private val storeRepository = StoreRepository(
         database.storeDao(),
-        database.cacheMetadataDao()
+        database.cacheMetadataDao(),
+        application.getSharedPreferences("store_cache", Context.MODE_PRIVATE)
     )
 
     private val dashboardRepository = DashboardRepository(
@@ -135,11 +136,26 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     var citySelection by mutableStateOf(Cities.decode(cityPrefs.getString("selection", null)))
         private set
 
-    /** Orașul după care filtrăm efectiv (null = toate). */
-    val activeCity: String? by derivedStateOf { Cities.activeCity(citySelection, liveAllStores) }
+    /** Lista de orașe din Firebase ("Cities"). Goală = aplicația folosește încă nodul vechi "Stores". */
+    var cityIndex by mutableStateOf(storeRepository.cachedCityIndex())
+        private set
 
-    /** Orașele disponibile + numărul de localuri. */
-    val availableCities: List<Pair<String, Int>> by derivedStateOf { Cities.available(liveAllStores) }
+    /** Orașul după care filtrăm efectiv (null = toate). */
+    val activeCity: String? by derivedStateOf {
+        val index = cityIndex
+        val loc = currentUserLocation
+        if (citySelection == Cities.Selection.NearMe && index.isNotEmpty()) {
+            loc?.let { Cities.nearestCityInfo(index, it.latitude, it.longitude)?.name }
+        } else {
+            Cities.activeCity(citySelection, liveAllStores)
+        }
+    }
+
+    /** Orașele disponibile + numărul de localuri (din lista de orașe, chiar dacă nu sunt încă descărcate). */
+    val availableCities: List<Pair<String, Int>> by derivedStateOf {
+        val index = cityIndex
+        if (index.isNotEmpty()) index.map { it.name to it.count } else Cities.available(liveAllStores)
+    }
 
     /** Localurile din orașul activ — folosite de categorii, liste și roată. */
     val cityStores: List<StoreModel> by derivedStateOf { Cities.filter(liveAllStores, activeCity) }
@@ -147,7 +163,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun selectCity(selection: Cities.Selection) {
         citySelection = selection
         cityPrefs.edit().putString("selection", Cities.encode(selection)).apply()
+        // Orașul ales poate să nu fie încă pe telefon: îl descărcăm acum.
+        refreshIfStale()
     }
+
+    /** Orașul "Lângă mine" pentru care am cerut ultima dată datele (ca să descărcăm altul doar când se schimbă). */
+    private var lastNearMeSlug: String? = null
 
     var isLocationPermissionGranted = mutableStateOf(false)
 
@@ -283,23 +304,49 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var refreshPending = false
+
+    private fun hasLocationPermission(): Boolean {
+        val context = getApplication<Application>().applicationContext
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
 
     /**
      * Actualizare automată: apelată la pornire și la fiecare revenire în aplicație.
      * Descarcă din Firebase doar dacă datele de pe telefon au peste 6 ore sau lipsesc,
      * așa că nu există apeluri inutile și nici nevoie de un buton manual.
+     * Din v1.2 se descarcă doar orașul activ ("Toate orașele" le descarcă pe toate).
      */
     fun refreshIfStale() {
         if (!NetworkUtils.isOnline(getApplication())) {
             isDataLoaded.value = true
             return
         }
-        if (!refreshInProgress.compareAndSet(false, true)) return
+        if (!refreshInProgress.compareAndSet(false, true)) {
+            refreshPending = true
+            return
+        }
+        refreshPending = false
+
+        val selection = citySelection
+        val location = currentUserLocation
+        val permission = hasLocationPermission()
 
         viewModelScope.launch {
             try {
+                val index = withContext(Dispatchers.IO) { storeRepository.loadCityIndex() }
+                cityIndex = index
                 withContext(Dispatchers.IO) {
-                    val storesUpdated = storeRepository.refreshStores()
+                    val storesUpdated = if (index.isEmpty()) {
+                        storeRepository.refreshStores()
+                    } else {
+                        val slugs = Cities.slugsToLoad(selection, index, location?.latitude, location?.longitude, permission)
+                        if (selection == Cities.Selection.NearMe && location != null) {
+                            lastNearMeSlug = nearMeKey(index, location)
+                        }
+                        if (slugs == null) false else storeRepository.refreshCities(slugs, index)
+                    }
                     dashboardRepository.refreshMetadata(force = storesUpdated)
                 }
             } catch (e: Exception) {
@@ -307,9 +354,22 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             } finally {
                 refreshInProgress.set(false)
                 isDataLoaded.value = true
+                if (refreshPending) refreshIfStale()
             }
         }
     }
+
+    /** La "Lângă mine": dacă utilizatorul a ajuns în alt oraș (sau abia am aflat unde e), îl descărcăm. */
+    private fun onLocationForCity(location: Location) {
+        if (citySelection != Cities.Selection.NearMe) return
+        val index = cityIndex
+        if (index.isEmpty()) return
+        if (nearMeKey(index, location) != lastNearMeSlug) refreshIfStale()
+    }
+
+    /** Slug-ul orașului apropiat sau "*" când utilizatorul e departe de toate (se descarcă toate). */
+    private fun nearMeKey(index: List<Cities.CityInfo>, location: Location): String =
+        Cities.nearestCityInfo(index, location.latitude, location.longitude)?.slug ?: "*"
 
     fun fetchUserLocation() {
         val context = getApplication<Application>().applicationContext
@@ -347,6 +407,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
         currentUserLocation = location
         lastCalculationLocation = location
+        onLocationForCity(location)
 
         viewModelScope.launch(Dispatchers.Default) {
             recalculateDistances()

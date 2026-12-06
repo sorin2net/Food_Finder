@@ -86,7 +86,7 @@ fun StoreDetail(item: StoreModel) {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
-        com.denis.shaormafinder.screens.common.RatingPriceLine(store = item)
+        com.denis.shaormafinder.screens.common.PriceLine(store = item)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OpenStatusBadge(store = item, modifier = Modifier.padding(end = 6.dp))
             Text(

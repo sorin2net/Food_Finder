@@ -47,7 +47,6 @@ fun AllStoresScreen(
                 title = when {
                     mode == "popular" -> "Populare"
                     sort == com.denis.shaormafinder.domain.StoreSort.PRICE -> "După preț"
-                    sort == com.denis.shaormafinder.domain.StoreSort.RATING -> "După rating"
                     else -> "Cele mai apropiate"
                 },
                 onBackClick = onBackClick

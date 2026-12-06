@@ -5,6 +5,7 @@ import com.denis.shaormafinder.domain.Cities.Selection
 import com.denis.shaormafinder.domain.StoreModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CitiesTest {
@@ -56,5 +57,58 @@ class CitiesTest {
             assertEquals(s, Cities.decode(Cities.encode(s)))
         }
         assertEquals(Selection.NearMe, Cities.decode(null))
+    }
+
+    // ---------- v1.2: descărcare pe orașe ----------
+
+    private val iasi = Cities.CityInfo("iasi", "Iași", 47.1585, 27.6014, 76)
+    private val buc = Cities.CityInfo("bucuresti", "București", 44.4268, 26.1025, 300)
+    private val index = listOf(buc, iasi)
+
+    @Test
+    fun distanceIsRoughlyRight() {
+        // Iași - București: ~330 km în linie dreaptă
+        val d = Cities.distanceMeters(iasi.latitude, iasi.longitude, buc.latitude, buc.longitude)
+        assertTrue(d in 320_000.0..340_000.0)
+    }
+
+    @Test
+    fun nearMeDownloadsOnlyTheNearestCity() {
+        // Copou, Iași
+        assertEquals(listOf("iasi"), Cities.slugsToLoad(Selection.NearMe, index, 47.175, 27.57, true))
+        // Pipera, București (la ~12 km de centru)
+        assertEquals(listOf("bucuresti"), Cities.slugsToLoad(Selection.NearMe, index, 44.53, 26.13, true))
+    }
+
+    @Test
+    fun nearMeFarFromEverythingOrNoPermissionDownloadsAll() {
+        // Suceava: la peste 100 km de ambele
+        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.NearMe, index, 47.65, 26.25, true))
+        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.NearMe, index, null, null, false))
+    }
+
+    @Test
+    fun nearMeWaitsForLocationWhenPermitted() {
+        assertNull(Cities.slugsToLoad(Selection.NearMe, index, null, null, true))
+    }
+
+    @Test
+    fun specificAndAll() {
+        assertEquals(listOf("iasi"), Cities.slugsToLoad(Selection.Specific("iași"), index, null, null, true))
+        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.All, index, 47.17, 27.57, true))
+        // Oraș salvat care nu mai există în listă -> toate
+        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.Specific("Atlantis"), index, null, null, true))
+    }
+
+    @Test
+    fun indexRoundTripAndParse() {
+        assertEquals(index, Cities.decodeIndex(Cities.encodeIndex(index)))
+        assertEquals(emptyList<Cities.CityInfo>(), Cities.decodeIndex(null))
+        val raw = mapOf(
+            "iasi" to mapOf("Name" to "Iași", "Latitude" to 47.1585, "Longitude" to 27.6014, "Count" to 76L),
+            "bucuresti" to mapOf("Name" to "București", "Latitude" to 44.4268, "Longitude" to 26.1025, "Count" to 300L),
+            "fara_coordonate" to mapOf("Name" to "X")
+        )
+        assertEquals(listOf(buc, iasi), Cities.parseIndex(raw))
     }
 }

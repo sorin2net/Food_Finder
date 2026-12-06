@@ -242,7 +242,6 @@ fun ResultList(
                                 title = when (sort) {
                                     StoreSort.DISTANCE -> "$title în apropiere"
                                     StoreSort.PRICE -> "$title după preț"
-                                    StoreSort.RATING -> "$title după rating"
                                 },
                                 isStoreFavorite = isStoreFavorite,
                                 onFavoriteToggle = onFavoriteToggle

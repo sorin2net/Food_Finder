@@ -57,6 +57,20 @@ interface StoreDao {
     @Query("SELECT COUNT(*) FROM stores")
     fun getStoreCount(): Int
 
+    @Query("DELETE FROM stores WHERE CityKey = :cityKey")
+    suspend fun deleteByCity(cityKey: String)
+
+    /** Șterge localurile din orașe care nu mai sunt în lista "Cities" (inclusiv cele din nodul vechi). */
+    @Query("DELETE FROM stores WHERE CityKey NOT IN (:cityKeys)")
+    suspend fun deleteCitiesNotIn(cityKeys: List<String>)
+
+    /** Înlocuiește localurile unui singur oraș. */
+    @Transaction
+    suspend fun replaceCity(cityKey: String, stores: List<StoreModel>) {
+        deleteByCity(cityKey)
+        insertAll(stores)
+    }
+
     /** Înlocuiește tot conținutul tabelei (șterge ce nu mai există în Firebase). */
     @Transaction
     suspend fun replaceAll(stores: List<StoreModel>) {
