@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.denis.shaormafinder.domain.StoreModel
 
 @Dao
@@ -55,4 +56,11 @@ interface StoreDao {
 
     @Query("SELECT COUNT(*) FROM stores")
     fun getStoreCount(): Int
+
+    /** Înlocuiește tot conținutul tabelei (șterge ce nu mai există în Firebase). */
+    @Transaction
+    suspend fun replaceAll(stores: List<StoreModel>) {
+        deleteAll()
+        insertAll(stores)
+    }
 }

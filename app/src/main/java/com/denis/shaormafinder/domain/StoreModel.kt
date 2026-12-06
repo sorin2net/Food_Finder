@@ -36,7 +36,28 @@ data class StoreModel(
     var Hours: String = "",
     var ImagePath: String = "",
     var IsPopular: Boolean = false,
-    var Tags: List<String> = emptyList()
+    var Tags: List<String> = emptyList(),
+    /** Orașul localului (ex: "Iași"). Gol pentru datele vechi -> se deduce din adresă, vezi Cities. */
+    var City: String = "",
+    /** Site-ul localului (opțional). */
+    var Website: String = "",
+    /** Prețul produsului de referință, în lei (0 = necunoscut). */
+    var AvgPrice: Int = 0,
+    /** Ce produs are prețul de mai sus, de ex. "Shaorma mare de pui" (gol = "Shaorma"). */
+    var PriceLabel: String = "",
+    /** Nota de pe o platformă publică (1.0 - 5.0, 0 = necunoscută). */
+    var Rating: Double = 0.0,
+    /** Câte recenzii are nota (0 = necunoscut). */
+    var RatingCount: Int = 0,
+    /** De unde e nota: "Google", "Wolt", "Glovo", "Bolt Food". */
+    var RatingSource: String = "",
+    /** Platforme de livrare: cheie = wolt / glovo / bolt / tazz, valoare = link-ul localului pe platformă. */
+    var Delivery: Map<String, String> = emptyMap(),
+    /**
+     * Program pe zile (opțional): chei mon..sun, valori ca "10:00 - 22:00" sau "închis".
+     * Dacă lipsește, se folosește câmpul Hours (același program în fiecare zi).
+     */
+    var Schedule: Map<String, String> = emptyMap()
 ) : Serializable {
 
     @Ignore

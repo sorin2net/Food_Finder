@@ -5,11 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +23,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.data.AppDatabase
+import com.denis.shaormafinder.domain.OpeningHours
 import com.denis.shaormafinder.domain.StoreModel
+import com.denis.shaormafinder.domain.StoreSort
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.clickable
+import com.denis.shaormafinder.utils.normalizedForSearch
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import com.denis.shaormafinder.repository.Resource
 import com.denis.shaormafinder.repository.ResultsRepository
 import com.denis.shaormafinder.screens.common.ErrorScreen
@@ -39,7 +51,7 @@ fun ResultList(
     title: String,
     onBackClick: () -> Unit,
     onStoreClick: (StoreModel) -> Unit,
-    onSeeAllClick: (String) -> Unit,
+    onSeeAllClick: (mode: String, sort: String) -> Unit,
     isStoreFavorite: (StoreModel) -> Boolean,
     onFavoriteToggle: (StoreModel) -> Unit,
     allGlobalStores: List<StoreModel> = emptyList(),
@@ -55,18 +67,24 @@ fun ResultList(
     var searchTextInput by remember { mutableStateOf("") }
     var searchText by remember { mutableStateOf("") }
     var selectedTag by remember { mutableStateOf("") }
+    var openNowOnly by rememberSaveable { mutableStateOf(false) }
+    var sortName by rememberSaveable { mutableStateOf(StoreSort.DISTANCE.name) }
+    val sort = StoreSort.fromName(sortName)
     var hasError by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
 
-    val filteredStores by remember(allGlobalStores, id, selectedTag, searchText, lastUpdateTick) {
+    val filteredStores by remember(allGlobalStores, id, selectedTag, searchText, lastUpdateTick, openNowOnly, sortName) {
         derivedStateOf {
+            val query = searchText.normalizedForSearch()
             try {
                 allGlobalStores.filter {
                     it.CategoryIds.contains(id) &&
                             it.isValid() &&
                             (selectedTag.isEmpty() || it.hasTag(selectedTag)) &&
-                            (searchText.isEmpty() || it.Title.contains(searchText, ignoreCase = true))
-                }.sortedBy { if (it.distanceToUser < 0) Float.MAX_VALUE else it.distanceToUser }
+                            (query.isEmpty() || it.Title.normalizedForSearch().contains(query) ||
+                                    it.Address.normalizedForSearch().contains(query)) &&
+                            (!openNowOnly || OpeningHours.statusFor(it).let { s -> s != null && s != OpeningHours.Status.CLOSED })
+                }.let { sort.sort(it) }
             } catch (e: Exception) {
                 emptyList()
             }
@@ -120,6 +138,7 @@ fun ResultList(
         modifier = Modifier
             .fillMaxSize()
             .background(color = colorResource(R.color.black2))
+            .navigationBarsPadding()
     ) {
         item { TopTile(title, onBackClick) }
 
@@ -128,6 +147,17 @@ fun ResultList(
                 text = searchTextInput,
                 onValueChange = { searchTextInput = it }
             )
+        }
+
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) {
+                OpenNowChip(selected = openNowOnly, onToggle = { openNowOnly = !openNowOnly })
+                SortChip(current = sort, onSelect = { sortName = it.name })
+            }
         }
 
         if (searchText.isNotEmpty()) {
@@ -183,7 +213,7 @@ fun ResultList(
                 if (popularStores.isEmpty() && nearestStores.isEmpty()) {
                     item {
                         EmptyStateMessage(
-                            "Momentan nu am găsit locații în categoria $title${if(selectedTag.isNotEmpty()) " pentru $selectedTag" else ""}."
+                            "Momentan nu am găsit locații${if (openNowOnly) " deschise acum" else ""} în categoria $title${if(selectedTag.isNotEmpty()) " pentru $selectedTag" else ""}."
                         )
                     }
                 } else {
@@ -194,7 +224,7 @@ fun ResultList(
                                 showPopularLoading = false,
                                 categoryName = title,
                                 onStoreClick = onStoreClick,
-                                onSeeAllClick = { onSeeAllClick("popular") },
+                                onSeeAllClick = { onSeeAllClick("popular", sortName) },
                                 isStoreFavorite = isStoreFavorite,
                                 onFavoriteToggle = onFavoriteToggle
                             )
@@ -208,13 +238,92 @@ fun ResultList(
                                 showNearestLoading = false,
                                 categoryName = title,
                                 onStoreClick = onStoreClick,
-                                onSeeAllClick = { onSeeAllClick("nearest") },
+                                onSeeAllClick = { onSeeAllClick("nearest", sortName) },
+                                title = when (sort) {
+                                    StoreSort.DISTANCE -> "$title în apropiere"
+                                    StoreSort.PRICE -> "$title după preț"
+                                    StoreSort.RATING -> "$title după rating"
+                                },
                                 isStoreFavorite = isStoreFavorite,
                                 onFavoriteToggle = onFavoriteToggle
                             )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpenNowChip(selected: Boolean, onToggle: () -> Unit) {
+    val gold = colorResource(R.color.gold)
+    FilterChip(
+        selected = selected,
+        onClick = onToggle,
+        label = { Text("Deschise acum", fontWeight = FontWeight.SemiBold) },
+        leadingIcon = {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.Schedule,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colorResource(R.color.black3),
+            labelColor = Color.White,
+            iconColor = gold,
+            selectedContainerColor = gold,
+            selectedLabelColor = Color.Black,
+            selectedLeadingIconColor = Color.Black
+        ),
+        border = null,
+    )
+}
+
+@Composable
+private fun SortChip(current: StoreSort, onSelect: (StoreSort) -> Unit) {
+    val gold = colorResource(R.color.gold)
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(colorResource(R.color.black3))
+                .clickable { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.SwapVert,
+                contentDescription = null,
+                tint = gold,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = " Sortează: ${current.label}",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = colorResource(R.color.black3)
+        ) {
+            StoreSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option.label,
+                            color = if (option == current) gold else Color.White,
+                            fontWeight = if (option == current) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = { onSelect(option); expanded = false }
+                )
             }
         }
     }

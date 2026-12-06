@@ -14,21 +14,8 @@ class MyApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
 
-        try {
-            FirebaseApp.initializeApp(this)
-        } catch (e: Exception) {
-
-        }
-
-        try {
-            val crashlytics = FirebaseCrashlytics.getInstance()
-            crashlytics.apply {
-                setCrashlyticsCollectionEnabled(true)
-                setUserId("anonymous_user")
-            }
-        } catch (e: Exception) {
-
-        }
+        runCatching { FirebaseApp.initializeApp(this) }
+        runCatching { FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(true) }
     }
 
     override fun newImageLoader(): ImageLoader {

@@ -27,22 +27,15 @@ fun AllStoresScreen(
     isStoreFavorite: (StoreModel) -> Boolean,
     onFavoriteToggle: (StoreModel) -> Unit,
     preLoadedList: List<StoreModel>? = null,
-    userLocation: Location? = null
+    userLocation: Location? = null,
+    isDataLoaded: Boolean = true,
+    sort: com.denis.shaormafinder.domain.StoreSort = com.denis.shaormafinder.domain.StoreSort.DISTANCE
 ) {
-    LaunchedEffect(preLoadedList?.size) {
-    }
+    // Spinner doar cât timp datele chiar se încarcă; o listă goală după încărcare = mesaj "nu am găsit".
+    val isLoading = !isDataLoaded && preLoadedList.isNullOrEmpty()
 
-    val isLoading = preLoadedList == null || preLoadedList.isEmpty()
-
-    val listToDisplay = remember(preLoadedList, userLocation) {
-        if (preLoadedList != null && userLocation != null) {
-            preLoadedList.sortedBy {
-                if (it.distanceToUser < 0) Float.MAX_VALUE else it.distanceToUser
-            }
-        } else {
-            preLoadedList ?: emptyList()
-        }
-    }
+    // Lista vine deja sortată (distanță / preț / rating) din MainActivity.
+    val listToDisplay = preLoadedList ?: emptyList()
 
     Box(
         modifier = Modifier
@@ -51,7 +44,12 @@ fun AllStoresScreen(
     ) {
         Column {
             TopTile(
-                title = if (mode == "popular") "Populare" else "Cele mai apropiate",
+                title = when {
+                    mode == "popular" -> "Populare"
+                    sort == com.denis.shaormafinder.domain.StoreSort.PRICE -> "După preț"
+                    sort == com.denis.shaormafinder.domain.StoreSort.RATING -> "După rating"
+                    else -> "Cele mai apropiate"
+                },
                 onBackClick = onBackClick
             )
 
@@ -89,7 +87,9 @@ fun AllStoresScreen(
                     contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
                 ) {
                     items(listToDisplay.size) { index ->
                         val item = listToDisplay[index]

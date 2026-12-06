@@ -34,6 +34,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.domain.StoreModel
+import com.denis.shaormafinder.screens.common.OpenStatusBadge
+import com.denis.shaormafinder.screens.common.formatDistance
 
 @Composable
 fun StoreDetail(item: StoreModel) {
@@ -61,20 +63,15 @@ fun StoreDetail(item: StoreModel) {
                 color = Color.White,
                 fontSize = 12.sp,
                 maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp)
             )
         }
 
         if (item.distanceToUser > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val distanceText = if (item.distanceToUser < 1000) {
-                    "${item.distanceToUser.toInt()} m distanță"
-                } else {
-                    String.format("%.1f km distanță", item.distanceToUser / 1000)
-                }
-
                 Text(
-                    text = distanceText,
+                    text = formatDistance(item.distanceToUser),
                     color = colorResource(R.color.gold),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -89,13 +86,16 @@ fun StoreDetail(item: StoreModel) {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
-        Text(
-            text = "Deschis: ${item.Hours}",
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        com.denis.shaormafinder.screens.common.RatingPriceLine(store = item)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OpenStatusBadge(store = item, modifier = Modifier.padding(end = 6.dp))
+            Text(
+                text = com.denis.shaormafinder.domain.OpeningHours.todayHours(item),
+                color = Color.LightGray,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -165,7 +165,8 @@ fun NearestList(
     onStoreClick: (StoreModel) -> Unit,
     onSeeAllClick: () -> Unit,
     isStoreFavorite: (StoreModel) -> Boolean,
-    onFavoriteToggle: (StoreModel) -> Unit
+    onFavoriteToggle: (StoreModel) -> Unit,
+    title: String = "$categoryName în apropiere"
 ) {
     Column {
         Row(
@@ -174,7 +175,7 @@ fun NearestList(
                 .padding(top = 16.dp)
         ) {
             Text(
-                text = "$categoryName în apropiere",
+                text = title,
                 color = colorResource(R.color.gold),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,

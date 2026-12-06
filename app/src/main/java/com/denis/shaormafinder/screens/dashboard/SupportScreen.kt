@@ -57,12 +57,12 @@ fun SupportScreen() {
                 "Primești puncte XP prin interacțiunea cu aplicația, cum ar fi salvarea restaurantelor la favorite. Pe măsură ce aduni puncte, rangul tău crește de la 'La Dietă' până la cel de 'Sultan'."
             ),
             FAQItem(
-                "De ce îmi apare mesajul 'Nicio conexiune' în Profil?",
-                "Acest mesaj apare când dispozitivul tău nu are acces la internet. În acest caz, aplicația trece automat în Modul Offline, permițându-ți să vezi doar datele deja salvate în memoria cache."
+                "Funcționează aplicația fără internet?",
+                "Da. Localurile se salvează pe telefon la prima deschidere, așa că le poți vedea și offline. Când ești online, aplicația aduce automat localurile noi (verifică la fiecare câteva ore), fără să fie nevoie să faci ceva."
             ),
             FAQItem(
                 "Pot vedea traseul până la o shaormerie?",
-                "Da, în ecranul de detalii al fiecărui magazin poți deschide harta. Aceasta îți va arăta locația exactă și distanța calculată în timp real prin GPS față de poziția ta actuală."
+                "Da. Apasă pe un local, apoi pe 'Navighează': se deschide Google Maps cu traseul de la tine până la shaormerie. Tot de acolo poți suna localul sau îl poți trimite prietenilor."
             ),
             FAQItem(
                 "Ce fac dacă butonul de activare GPS nu funcționează?",
@@ -71,6 +71,14 @@ fun SupportScreen() {
             FAQItem(
                 "Sunt datele mele în siguranță?",
                 "Aplicația colectează doar date minime (cum ar fi locația aproximativă) pentru a funcționa corect. Poți consulta oricând Politica de Confidențialitate direct din acest ecran pentru detalii complete."
+            ),
+            FAQItem(
+                "Cum schimb orașul?",
+                "Pe ecranul principal apasă pe butonul cu orașul (ex: „Lângă mine · Iași”). Poți lăsa aplicația să detecteze orașul după locație, poți alege un oraș anume sau toate orașele."
+            ),
+            FAQItem(
+                "Cum văd doar localurile deschise acum?",
+                "Intră într-o categorie și apasă pe 'Deschise acum' sub bara de căutare. Fiecare local afișează și statusul: Deschis acum, Se închide curând sau Închis acum."
             ),
             FAQItem(
                 "Cum pot vedea doar shaormeriile care au și gyros?",
@@ -432,7 +440,7 @@ fun AppInfoSection() {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "© 2025 Shaorma Finder. Toate drepturile rezervate.",
+                text = "© ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} Shaorma Finder. Toate drepturile rezervate.",
                 fontSize = 12.sp,
                 color = Color.Gray,
                 textAlign = TextAlign.Center

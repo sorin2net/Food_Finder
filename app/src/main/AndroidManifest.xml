@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- screenOrientation="portrait" ar cere implicit acest hardware și ar exclude tablete/TV/Chromebook. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -29,11 +32,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Sharoma_Finder"
         android:enableOnBackInvokedCallback="true"
-        tools:targetApi="33">
+        tools:targetApi="36">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:screenOrientation="portrait"
             android:label="@string/app_name"
             android:theme="@style/Theme.Sharoma_Finder">
 

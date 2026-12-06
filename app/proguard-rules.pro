@@ -1,108 +1,23 @@
+# Reguli R8 pentru Shaorma Finder.
+# Bibliotecile (Compose, Room, Firebase, Maps, Coil, Play) își aduc singure regulile necesare;
+# aici păstrăm doar ce folosește reflecția în codul nostru.
 
--keepattributes Signature
--keepattributes *Annotation*
--keepattributes EnclosingMethod
--keepattributes InnerClasses
-
--keepclassmembers class * {
-    @com.google.firebase.database.PropertyName <fields>;
-}
--keep class com.google.firebase.** { *; }
--dontwarn com.google.firebase.**
-
--keep class com.google.android.gms.measurement.** { *; }
--keep class com.google.firebase.crashlytics.** { *; }
-
--keep class com.denis.shaormafinder.domain.** { *; }
--keepclassmembers class com.denis.shaormafinder.domain.** {
-    <init>(...);
-    <fields>;
-}
-
--dontwarn coil.**
--keep class coil.** { *; }
--keep interface coil.** { *; }
-
--dontwarn okhttp3.**
--dontwarn okio.**
--keep class okhttp3.** { *; }
--keep interface okhttp3.** { *; }
--dontwarn org.conscrypt.**
--dontwarn org.bouncycastle.**
--dontwarn org.openjsse.**
-
--keep class com.google.android.gms.maps.** { *; }
--keep interface com.google.android.gms.maps.** { *; }
--keep class com.google.android.gms.location.** { *; }
--dontwarn com.google.android.gms.**
-
--keep class kotlin.** { *; }
--keep class kotlin.Metadata { *; }
--dontwarn kotlin.**
--keepclassmembers class **$WhenMappings {
-    <fields>;
-}
--keepclassmembers class kotlin.Metadata {
-    public <methods>;
-}
-
--keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
--keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
--keepclassmembers class kotlinx.** {
-    volatile <fields>;
-}
-
--keep class androidx.compose.** { *; }
--keep class androidx.lifecycle.** { *; }
--dontwarn androidx.compose.**
-
--keepclassmembers class androidx.compose.runtime.** {
-    <methods>;
-}
-
--keep class androidx.** { *; }
--keep interface androidx.** { *; }
--dontwarn androidx.**
--keep class androidx.lifecycle.ViewModel { *; }
--keepclassmembers class * extends androidx.lifecycle.ViewModel {
-    <init>(...);
-}
-
--keep class com.google.accompanist.** { *; }
--dontwarn com.google.accompanist.**
-
+# Stack trace-uri lizibile în Crashlytics (fișierul de mapare se încarcă automat la build).
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
 
--keepattributes Signature
+# Modelele sunt citite prin reflecție de Firebase (getValue) și Gson (Converters pentru Room).
+-keep class com.denis.shaormafinder.domain.** { *; }
 
--keepattributes *Annotation*
+# Gson: TypeToken-urile anonime din Converters au nevoie de semnăturile generice.
+-keep class * extends com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-dontwarn com.google.gson.**
 
--dontwarn java.lang.invoke.StringConcatFactory
-
--keep class * implements android.os.Parcelable {
-    public static final android.os.Parcelable$Creator *;
-}
-
--keepclassmembers class * implements java.io.Serializable {
-    static final long serialVersionUID;
-    private static final java.io.ObjectStreamField[] serialPersistentFields;
-    private void writeObject(java.io.ObjectOutputStream);
-    private void readObject(java.io.ObjectInputStream);
-    java.lang.Object writeReplace();
-    java.lang.Object readResolve();
-}
-
--keepclassmembers enum * {
-    public static **[] values();
-    public static ** valueOf(java.lang.String);
-}
+# Fără log-uri în release.
 -assumenosideeffects class android.util.Log {
-    public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
-    public static int i(...);
-    public static int w(...);
     public static int d(...);
-    public static int e(...);
+    public static int i(...);
 }
-

@@ -13,3 +13,23 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Fișiere locale / sensibile – nu se comit niciodată
+keystores/
+locatii/
+*.jks
+*.keystore
+app/release/
+.kotlin/
+*.log
+*.apk
+*.aab
+*.hprof
+
+# Setări locale Android Studio (diferă de la un calculator la altul)
+.idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
+.idea/caches/
+.idea/workspace.xml
+.idea/other.xml
+.idea/studiobot.xml

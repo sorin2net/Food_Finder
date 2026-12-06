@@ -48,107 +48,51 @@ class StoreRepository(
     }
 
 
-    suspend fun refreshStores(forceRefresh: Boolean = false) {
+    /**
+     * Descarcă localurile din Firebase doar dacă cache-ul local e mai vechi de 6 ore (sau lipsește).
+     * Întoarce true dacă s-au descărcat date noi.
+     */
+    suspend fun refreshStores(): Boolean = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        // Protecție la apeluri repetate (ex: utilizatorul intră/iese des din aplicație).
+        if (now - lastRefreshTime < MIN_REFRESH_INTERVAL) return@withContext false
 
-        if (!forceRefresh && (now - lastRefreshTime) < MIN_REFRESH_INTERVAL) {
-            val remaining = (MIN_REFRESH_INTERVAL - (now - lastRefreshTime)) / 1000
-            return
-        }
+        try {
+            if (isCacheValid()) return@withContext false
+            lastRefreshTime = now
 
-        withContext(Dispatchers.IO) {
-            try {
-                if (!forceRefresh && isCacheValid()) {
-                    return@withContext
-                }
-
-                lastRefreshTime = now
-
-                val snapshot = withTimeoutOrNull(15000L) {
-                    firebaseDatabase.getReference("Stores").get().await()
-                }
-
-                if (snapshot == null || !snapshot.exists()) {
-                    return@withContext
-                }
-
-                val freshStores = mutableListOf<StoreModel>()
-
-                for (child in snapshot.children) {
-                    val model = parseStoreFromSnapshot(child)
-                    if (model != null && model.isValid()) {
-
-                        model.firebaseKey = child.key ?: "${model.CategoryIds.firstOrNull()}_${model.Id}"
-                        freshStores.add(model)
-                    }
-                }
-
-                if (freshStores.isNotEmpty()) {
-                    storeDao.insertAll(freshStores)
-
-                    val expiresAt = now + (CACHE_VALIDITY_HOURS * 3600000) // 6 ore convertite in ms
-                    cacheMetadataDao.saveMetadata(
-                        CacheMetadata(
-                            key = CACHE_KEY_STORES,
-                            timestamp = now,
-                            expiresAt = expiresAt,
-                            itemCount = freshStores.size
-                        )
-                    )
-                }
-
-            } catch (e: Exception) {
-                lastRefreshTime = 0L
+            val snapshot = withTimeoutOrNull(15000L) {
+                firebaseDatabase.getReference("Stores").get().await()
             }
-        }
-    }
+            if (snapshot == null || !snapshot.exists()) return@withContext false
 
-
-    private fun parseStoreFromSnapshot(snapshot: DataSnapshot): StoreModel? {
-        return try {
-            val map = snapshot.value as? Map<*, *> ?: return null
-
-            val categoryIds = convertToList(map["CategoryIds"] ?: map["CategoryId"])
-            val subCategoryIds = convertToList(map["SubCategoryIds"] ?: map["SubCategoryId"])
-            val tags = convertToList(map["Tags"])
-
-            val latitude = (map["Latitude"] as? Double) ?: 0.0
-            val longitude = (map["Longitude"] as? Double) ?: 0.0
-
-            if (latitude == 0.0 || longitude == 0.0) {
-                return null
+            val freshStores = snapshot.children.mapNotNull { child ->
+                parseStoreFromSnapshot(child)?.takeIf { it.isValid() }?.apply {
+                    firebaseKey = child.key ?: "${CategoryIds.firstOrNull()}_${Id}"
+                }
             }
+            if (freshStores.isEmpty()) return@withContext false
 
-            StoreModel(
-                Id = (map["Id"] as? Long)?.toInt() ?: 0,
-                CategoryIds = categoryIds,
-                SubCategoryIds = subCategoryIds,
-                Title = map["Title"] as? String ?: "",
-                Address = map["Address"] as? String ?: "",
-                ShortAddress = map["ShortAddress"] as? String ?: "",
-                Activity = map["Activity"] as? String ?: "",
-                Call = map["Call"] as? String ?: "",
-                Hours = map["Hours"] as? String ?: "",
-                Latitude = (map["Latitude"] as? Double) ?: 0.0,
-                Longitude = (map["Longitude"] as? Double) ?: 0.0,
-                ImagePath = map["ImagePath"] as? String ?: "",
-                IsPopular = map["IsPopular"] as? Boolean ?: false,
-                Tags = tags
+            storeDao.replaceAll(freshStores)
+            cacheMetadataDao.saveMetadata(
+                CacheMetadata(
+                    key = CACHE_KEY_STORES,
+                    timestamp = now,
+                    expiresAt = now + CACHE_VALIDITY_HOURS * 3_600_000L,
+                    itemCount = freshStores.size
+                )
             )
+            true
         } catch (e: Exception) {
-            //fail fara logcat
-            null
+            lastRefreshTime = 0L
+            com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
+            false
         }
     }
 
 
-    private fun convertToList(data: Any?): List<String> {
-        return when (data) {
-            is List<*> -> data.mapNotNull { it?.toString() }
-            is Long, is Int, is String -> listOf(data.toString())
-            else -> emptyList()
-        }
-    }
+    private fun parseStoreFromSnapshot(snapshot: DataSnapshot): StoreModel? =
+        StoreParser.parse(snapshot.value as? Map<*, *>)
 
     suspend fun hasCachedData(): Boolean {
         return withContext(Dispatchers.IO) {
@@ -168,6 +112,71 @@ class StoreRepository(
             } catch (e: Exception) {
                 //fail fara log
             }
+        }
+    }
+}
+
+/** Transformă un local din Firebase (Map) în StoreModel. Separat, ca să poată fi testat fără Firebase. */
+object StoreParser {
+    fun parse(map: Map<*, *>?): StoreModel? {
+        if (map == null) return null
+        return try {
+
+            val categoryIds = convertToList(map["CategoryIds"] ?: map["CategoryId"])
+            val subCategoryIds = convertToList(map["SubCategoryIds"] ?: map["SubCategoryId"])
+            val tags = convertToList(map["Tags"])
+
+            val latitude = (map["Latitude"] as? Number)?.toDouble() ?: 0.0
+            val longitude = (map["Longitude"] as? Number)?.toDouble() ?: 0.0
+
+            if (latitude == 0.0 || longitude == 0.0) {
+                return null
+            }
+
+            StoreModel(
+                Id = (map["Id"] as? Number)?.toInt() ?: 0,
+                CategoryIds = categoryIds,
+                SubCategoryIds = subCategoryIds,
+                Title = map["Title"] as? String ?: "",
+                Address = map["Address"] as? String ?: "",
+                ShortAddress = map["ShortAddress"] as? String ?: "",
+                Activity = map["Activity"] as? String ?: "",
+                Call = map["Call"] as? String ?: "",
+                Hours = map["Hours"] as? String ?: "",
+                Latitude = latitude,
+                Longitude = longitude,
+                ImagePath = map["ImagePath"] as? String ?: "",
+                IsPopular = map["IsPopular"] as? Boolean ?: false,
+                Tags = tags,
+                City = (map["City"] as? String)?.trim().orEmpty(),
+                Website = (map["Website"] as? String)?.trim().orEmpty(),
+                AvgPrice = (map["AvgPrice"] as? Number)?.toInt() ?: 0,
+                PriceLabel = (map["PriceLabel"] as? String)?.trim().orEmpty(),
+                Rating = ((map["Rating"] as? Number)?.toDouble() ?: 0.0).takeIf { it in 1.0..5.0 } ?: 0.0,
+                RatingCount = (map["RatingCount"] as? Number)?.toInt() ?: 0,
+                RatingSource = (map["RatingSource"] as? String)?.trim().orEmpty(),
+                Delivery = stringMap(map["Delivery"]).mapKeys { it.key.lowercase() }
+                    .filterValues { it.startsWith("http") },
+                Schedule = stringMap(map["Schedule"]).mapKeys { it.key.lowercase() }
+            )
+        } catch (e: Exception) {
+            //fail fara logcat
+            null
+        }
+    }
+
+
+    private fun stringMap(data: Any?): Map<String, String> =
+        (data as? Map<*, *>)
+            ?.mapNotNull { (k, v) -> if (k is String && v is String && v.isNotBlank()) k to v.trim() else null }
+            ?.toMap()
+            .orEmpty()
+
+    private fun convertToList(data: Any?): List<String> {
+        return when (data) {
+            is List<*> -> data.mapNotNull { it?.toString() }
+            is Long, is Int, is String -> listOf(data.toString())
+            else -> emptyList()
         }
     }
 }

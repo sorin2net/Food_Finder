@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.denis.shaormafinder.domain.SubCategoryModel
 
 @Dao
@@ -27,6 +28,16 @@ interface SubCategoryDao {
     @Query("DELETE FROM subcategories")
     suspend fun deleteAll()
 
+    @Query("SELECT COUNT(*) FROM subcategories")
+    fun getTotalCount(): Int
+
     @Query("SELECT COUNT(*) FROM subcategories WHERE CategoryIds LIKE '%' || :categoryId || '%'")
     fun getSubCategoryCount(categoryId: String): Int
+
+    /** Înlocuiește tot conținutul tabelei (șterge ce nu mai există în Firebase). */
+    @Transaction
+    suspend fun replaceAll(subCategories: List<SubCategoryModel>) {
+        deleteAll()
+        insertAll(subCategories)
+    }
 }

@@ -17,7 +17,7 @@ import com.denis.shaormafinder.domain.*
         SubCategoryModel::class,
         CacheMetadata::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -79,6 +79,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // v1.1.0: câmpuri pentru extinderea la nivel național (oraș, site, preț, livrare, program pe zile)
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE stores ADD COLUMN City TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE stores ADD COLUMN Website TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE stores ADD COLUMN AvgPrice INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE stores ADD COLUMN PriceLabel TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE stores ADD COLUMN Rating REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE stores ADD COLUMN RatingCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE stores ADD COLUMN RatingSource TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE stores ADD COLUMN Delivery TEXT NOT NULL DEFAULT '{}'")
+                db.execSQL("ALTER TABLE stores ADD COLUMN Schedule TEXT NOT NULL DEFAULT '{}'")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -92,7 +107,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     //.fallbackToDestructiveMigration()
                     .build()

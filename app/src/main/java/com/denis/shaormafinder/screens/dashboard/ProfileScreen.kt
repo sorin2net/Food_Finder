@@ -18,15 +18,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SignalWifiOff
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,18 +43,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.denis.shaormafinder.R
-import com.denis.shaormafinder.screens.common.InternetConsentDialog
-import com.denis.shaormafinder.utils.LockScreenOrientation
 import com.denis.shaormafinder.viewModel.DashboardViewModel
 import java.io.File
 
 @Composable
 fun ProfileScreen(viewModel: DashboardViewModel) {
-    LockScreenOrientation()
     val context = LocalContext.current
 
     var showEditDialog by remember { mutableStateOf(false) }
-    var showConsentDialog by remember { mutableStateOf(false) }
 
     var tempName by remember { mutableStateOf("") }
 
@@ -83,29 +78,6 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh_spin")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "spin_angle"
-    )
-
-    if (showConsentDialog) {
-        InternetConsentDialog(
-            onAccept = {
-                viewModel.grantInternetConsentFromProfile()
-                showConsentDialog = false
-                Toast.makeText(context, "Acces la internet acordat!", Toast.LENGTH_SHORT).show()
-            },
-            onDecline = {
-                showConsentDialog = false
-                Toast.makeText(context, "Acces la internet refuzat", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
 
     Box(
         modifier = Modifier
@@ -116,7 +88,9 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .padding(top = 64.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = 40.dp, bottom = 24.dp)
                 .padding(horizontal = 16.dp)
         ) {
             Text(
@@ -166,14 +140,21 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
+                // Spațiu egal cu butonul de editare din dreapta, ca numele să fie centrat exact.
+                Spacer(modifier = Modifier.width(48.dp))
                 Text(
                     text = viewModel.userName.value,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 IconButton(onClick = {
                     tempName = viewModel.userName.value
@@ -218,93 +199,30 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isSystemOnline) colorResource(R.color.black3) else Color.DarkGray.copy(alpha = 0.5f)
-                )
-            ) {
+            if (!isSystemOnline) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .background(colorResource(R.color.black3), RoundedCornerShape(12.dp))
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val icon = when {
-                        !isSystemOnline -> Icons.Default.SignalWifiOff
-                        viewModel.hasInternetAccess.value -> Icons.Default.Wifi
-                        else -> Icons.Default.WifiOff
-                    }
-
-                    val iconColor = when {
-                        !isSystemOnline -> Color.Red
-                        viewModel.hasInternetAccess.value -> colorResource(R.color.gold)
-                        else -> Color.Gray
-                    }
-
                     Icon(
-                        imageVector = icon,
-                        contentDescription = "Internet",
-                        tint = iconColor,
-                        modifier = Modifier.size(32.dp)
+                        imageVector = Icons.Default.SignalWifiOff,
+                        contentDescription = null,
+                        tint = Color.Red,
+                        modifier = Modifier.size(24.dp)
                     )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isSystemOnline) "Acces la Internet" else "Nicio conexiune",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if(isSystemOnline) Color.White else Color.LightGray
-                        )
-                        Text(
-                            text = when {
-                                !isSystemOnline -> "Verificați setările dispozitivului"
-                                viewModel.hasInternetAccess.value -> "Modul online"
-                                else -> "Modul offline"
-                            },
-                            fontSize = 12.sp,
-                            color = Color.Gray
-                        )
-                    }
-
-                    Switch(
-                        checked = viewModel.hasInternetAccess.value && isSystemOnline,
-                        enabled = isSystemOnline,
-                        onCheckedChange = { isChecked ->
-                            viewModel.onInternetSwitchToggled(
-                                enabled = isChecked,
-                                onShowConsentDialog = {
-                                    showConsentDialog = true
-                                }
-                            )
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = colorResource(R.color.gold),
-                            checkedTrackColor = colorResource(R.color.gold).copy(alpha = 0.5f),
-                            uncheckedThumbColor = Color.Gray,
-                            uncheckedTrackColor = Color.DarkGray,
-                            disabledCheckedTrackColor = Color.DarkGray,
-                            disabledUncheckedTrackColor = Color.DarkGray
-                        )
+                    Text(
+                        text = "Fără internet – vezi datele salvate pe telefon",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(start = 16.dp)
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-
-            Text(
-                text = if (!isSystemOnline) "Sistem offline. Doar date memorate în cache." else "Dezactivați pentru a utiliza doar datele din cache",
-                color = if(!isSystemOnline) Color.Red else Color.Gray,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
 
             if (!viewModel.isLocationPermissionGranted.value) {
                 Box(
@@ -343,7 +261,7 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                                 fontSize = 16.sp
                             )
                             Text(
-                                text = "Necesar pentru locurile aproapiate",
+                                text = "Necesar pentru localurile din apropiere",
                                 color = Color.Gray,
                                 fontSize = 12.sp
                             )
@@ -351,7 +269,7 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                     }
                 }
                 Text(
-                    text = "Butonul nu funcționează? Deschiți Setările",
+                    text = "Butonul nu funcționează? Deschide Setările",
                     color = colorResource(R.color.gold),
                     fontSize = 12.sp,
                     modifier = Modifier
@@ -388,60 +306,6 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            val canRefresh = !viewModel.isRefreshing.value && viewModel.hasInternetAccess.value && isSystemOnline
-
-            Button(
-                onClick = {
-                    viewModel.forceRefreshAllData {
-                        //Toast.makeText(context, "Reîncărcat cu succes!", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                enabled = canRefresh,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorResource(R.color.gold),
-                    disabledContainerColor = Color.DarkGray
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Reîncarcă",
-                        tint = if (canRefresh) Color.Black else Color.Gray,
-                        modifier = Modifier.rotate(if (viewModel.isRefreshing.value) angle else 0f)
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Text(
-                        text = when {
-                            !isSystemOnline -> "Fără internet"
-                            !viewModel.hasInternetAccess.value -> "Modul offline"
-                            viewModel.isRefreshing.value -> "Reîncărcare..."
-                            else -> "Actualizează datele"
-                        },
-                        color = if (canRefresh) Color.Black else Color.Gray,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Text(
-                text = when {
-                    !isSystemOnline -> "Nu se poate actualiza fără conexiune la internet"
-                    viewModel.hasInternetAccess.value -> "Forțați descărcarea celor mai recente date"
-                    else -> "Activați accesul la internet pentru a actualiza datele"
-                },
-                color = Color.Gray,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)
-            )
         }
 
         if (showEditDialog) {

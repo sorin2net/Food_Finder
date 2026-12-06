@@ -29,8 +29,11 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.domain.StoreModel
-import com.denis.shaormafinder.utils.LockScreenOrientation
+import com.denis.shaormafinder.domain.WheelCandidates
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import com.denis.shaormafinder.viewModel.DashboardViewModel
 
@@ -41,10 +44,23 @@ fun RandomRecommenderScreen(
     viewModel: DashboardViewModel,
     onStoreClick: (StoreModel) -> Unit
 ) {
-    LockScreenOrientation()
     var isSpinning by remember { mutableStateOf(false) }
+    // Doar localuri deschise și apropiate (vezi WheelCandidates).
+    val candidates = remember(allStores, viewModel.lastCalculationTimestamp) {
+        WheelCandidates.pick(allStores.toList())
+    }
     var currentDisplayStore by remember { mutableStateOf<StoreModel?>(null) }
     var finalStore by remember { mutableStateOf<StoreModel?>(null) }
+
+    // Preîncărcăm imaginile tuturor localurilor din roată cât timp utilizatorul citește ecranul.
+    val preloadContext = LocalContext.current
+    LaunchedEffect(candidates) {
+        candidates.forEach { store ->
+            preloadContext.imageLoader.enqueue(
+                ImageRequest.Builder(preloadContext).data(store.ImagePath).build()
+            )
+        }
+    }
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -65,7 +81,10 @@ fun RandomRecommenderScreen(
             .background(colorResource(R.color.black2))
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -152,23 +171,28 @@ fun RandomRecommenderScreen(
 
             Button(
                 onClick = {
-                    viewModel.addPoints(10)
-                    if (!isSpinning && allStores.isNotEmpty()) {
+                    if (!isSpinning && candidates.isNotEmpty()) {
+                        viewModel.addPoints(10)
                         isSpinning = true
                         finalStore = null
 
                         scope.launch {
                             val iterations = 12
                             val baseDelay = 200L
-                            val winner = allStores.random()
+                            val winner = candidates.random()
 
                             repeat(iterations) { iteration ->
-                                val nextStore = if (iteration == iterations - 1) winner else allStores.random()
+                                val isLast = iteration == iterations - 1
+                                val nextStore = if (isLast) winner else candidates.random()
                                 val request = ImageRequest.Builder(context)
                                     .data(nextStore.ImagePath)
                                     .build()
 
-                                context.imageLoader.execute(request)
+                                // Așteptăm imaginea înainte s-o afișăm (altfel apare gri), dar cu limită de timp,
+                                // ca roata să nu înghețe pe internet slab. Câștigătorul primește mai mult timp.
+                                withTimeoutOrNull(if (isLast) 4_000L else 700L) {
+                                    context.imageLoader.execute(request)
+                                }
                                 currentDisplayStore = nextStore
 
                                 val progressFactor = iteration.toFloat() / iterations
@@ -181,7 +205,7 @@ fun RandomRecommenderScreen(
                         }
                     }
                 },
-                enabled = !isSpinning && allStores.isNotEmpty(),
+                enabled = !isSpinning && candidates.isNotEmpty(),
                 modifier = Modifier
                     .size(120.dp)
                     .rotate(if (isSpinning) spinButtonRotation else 0f),
@@ -215,10 +239,11 @@ fun RandomRecommenderScreen(
 
             Text(
                 text = when {
-                    allStores.isEmpty() -> "Nu există restaurante disponibile"
+                    candidates.isEmpty() -> "Nu există restaurante disponibile"
                     isSpinning -> "Se caută..."
                     finalStore != null -> "Apasă pe card pentru a vedea pe hartă"
-                    else -> "Gata de joacă!"
+                    else -> if (viewModel.currentUserLocation != null) "Alegem dintre ${candidates.size} localuri deschise din apropiere"
+                    else "Alegem dintre ${candidates.size} localuri deschise"
                 },
                 fontSize = 14.sp,
                 color = if (isSpinning) colorResource(R.color.gold) else Color.Gray,
@@ -265,15 +290,19 @@ private fun StoreDisplayCard(
         )
 
         if (store.distanceToUser >= 0) {
-            val distanceKm = store.distanceToUser / 1000
             Text(
-                text = "la ${String.format("%.1f", distanceKm)} km distanță",
+                text = com.denis.shaormafinder.screens.common.formatDistance(store.distanceToUser),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colorResource(R.color.gold),
                 textAlign = TextAlign.Center
             )
         }
+
+        com.denis.shaormafinder.screens.common.RatingPriceLine(
+            store = store,
+            modifier = Modifier.padding(top = 4.dp)
+        )
 
         Spacer(modifier = Modifier.height(4.dp))
 

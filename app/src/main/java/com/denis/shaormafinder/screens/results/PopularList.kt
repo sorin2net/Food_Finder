@@ -13,7 +13,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -36,6 +36,8 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.domain.StoreModel
+import com.denis.shaormafinder.screens.common.OpenStatusBadge
+import com.denis.shaormafinder.screens.common.formatDistance
 
 @Composable
 fun ItemsPopular(
@@ -75,22 +77,21 @@ fun ItemsPopular(
                 contentScale = ContentScale.Crop
             )
 
-            IconButton(
-                onClick = onFavoriteClick,
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(24.dp)
-                    .background(
-                        colorResource(R.color.black3).copy(alpha = 0.6f),
-                        CircleShape
-                    )
+                    .padding(6.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(colorResource(R.color.black3).copy(alpha = 0.75f))
+                    .clickable(onClick = onFavoriteClick),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (isFavorite) "Elimină de la favorite" else "Adaugă la favorite",
                     tint = colorResource(R.color.gold),
-                    modifier = Modifier.padding(4.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -125,15 +126,16 @@ fun ItemsPopular(
             )
         }
 
-        if (item.distanceToUser > 0) {
-            val distanceText = if (item.distanceToUser < 1000) {
-                "${item.distanceToUser.toInt()} m distanță"
-            } else {
-                String.format("%.1f km distanță", item.distanceToUser / 1000)
-            }
+        OpenStatusBadge(store = item, modifier = Modifier.padding(top = 4.dp))
+        com.denis.shaormafinder.screens.common.RatingPriceLine(
+            store = item,
+            compact = true,
+            modifier = Modifier.padding(top = 2.dp)
+        )
 
+        if (item.distanceToUser > 0) {
             Text(
-                text = distanceText,
+                text = formatDistance(item.distanceToUser),
                 color = colorResource(R.color.gold),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,

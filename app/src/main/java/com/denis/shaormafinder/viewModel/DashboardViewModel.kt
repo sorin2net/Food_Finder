@@ -26,9 +26,11 @@ import com.denis.shaormafinder.data.AppDatabase
 import com.denis.shaormafinder.domain.BannerModel
 import com.denis.shaormafinder.domain.CategoryModel
 import com.denis.shaormafinder.domain.StoreModel
+import com.denis.shaormafinder.domain.Cities
+import androidx.compose.runtime.derivedStateOf
 import com.denis.shaormafinder.repository.DashboardRepository
 import com.denis.shaormafinder.repository.FavoritesManager
-import com.denis.shaormafinder.repository.InternetConsentManager
+import com.denis.shaormafinder.utils.NetworkUtils
 import com.denis.shaormafinder.repository.StoreRepository
 import com.denis.shaormafinder.repository.UserManager
 import com.google.android.gms.location.LocationCallback
@@ -48,7 +50,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val recalculationMutex = Mutex()
     private val favoritesManager = FavoritesManager(application.applicationContext)
     private val userManager = UserManager(application.applicationContext)
-    private val internetConsentManager = InternetConsentManager(application.applicationContext)
 
     private val analytics = FirebaseAnalytics.getInstance(application.applicationContext)
     private var usageTimerJob: kotlinx.coroutines.Job? = null
@@ -87,10 +88,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
         val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 
-        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10000L).apply {
-            setMinUpdateIntervalMillis(2000L)
-            setMinUpdateDistanceMeters(0f) //
-            //setWaitForAccurateLocation(false)
+        // Înainte: GPS la fiecare 2 secunde, fără prag de distanță (consum mare de baterie).
+        // Acum: actualizare la ~15s și doar dacă utilizatorul s-a mutat cu cel puțin 15m.
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L).apply {
+            setMinUpdateIntervalMillis(5_000L)
+            setMinUpdateDistanceMeters(15f)
         }.build()
 
         try {
@@ -125,11 +127,27 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val allStoresRaw = mutableListOf<StoreModel>()
 
     val isDataLoaded = mutableStateOf(false)
-    var isRefreshing = mutableStateOf(false)
+
+    // ---------- Filtru de oraș ----------
+    private val cityPrefs = application.getSharedPreferences("city_prefs", Context.MODE_PRIVATE)
+
+    /** Ce a ales utilizatorul: "Lângă mine" (implicit), "Toate orașele" sau un oraș anume. */
+    var citySelection by mutableStateOf(Cities.decode(cityPrefs.getString("selection", null)))
         private set
 
-    var hasInternetAccess = mutableStateOf(false)
-        private set
+    /** Orașul după care filtrăm efectiv (null = toate). */
+    val activeCity: String? by derivedStateOf { Cities.activeCity(citySelection, liveAllStores) }
+
+    /** Orașele disponibile + numărul de localuri. */
+    val availableCities: List<Pair<String, Int>> by derivedStateOf { Cities.available(liveAllStores) }
+
+    /** Localurile din orașul activ — folosite de categorii, liste și roată. */
+    val cityStores: List<StoreModel> by derivedStateOf { Cities.filter(liveAllStores, activeCity) }
+
+    fun selectCity(selection: Cities.Selection) {
+        citySelection = selection
+        cityPrefs.edit().putString("selection", Cities.encode(selection)).apply()
+    }
 
     var isLocationPermissionGranted = mutableStateOf(false)
 
@@ -143,7 +161,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         loadUserData()
         loadFavorites()
-        checkInternetConsent()
 
         viewModelScope.launch {
             checkLocalCache()
@@ -153,18 +170,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             delay(500)
             startUsageTimer()
 
-            if (internetConsentManager.canUseInternet()) {
-                refreshEssentialData()
-            }
+            refreshIfStale()
         }
-    }
-
-    private suspend fun refreshEssentialData() = withContext(Dispatchers.IO) {
-        dashboardRepository.refreshCategories()
-        delay(800)
-        dashboardRepository.refreshBanners()
-        delay(500)
-        storeRepository.refreshStores()
     }
 
     fun addPoints(amount: Int) {
@@ -202,10 +209,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         addPoints(10)
     }
 
-    private fun checkInternetConsent() {
-        hasInternetAccess.value = internetConsentManager.canUseInternet()
-    }
-
     fun checkLocationPermission() {
         if (isCheckingPermission) return
         isCheckingPermission = true
@@ -227,40 +230,6 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         } else {
             isCheckingPermission = false
         }
-    }
-
-    fun onAppResumed() {
-        checkLocationPermission()
-    }
-
-    fun onInternetSwitchToggled(enabled: Boolean, onShowConsentDialog: () -> Unit) {
-        if (enabled) {
-            if (internetConsentManager.hasInternetConsent()) {
-                enableInternetFeatures()
-            } else {
-                onShowConsentDialog()
-            }
-        } else {
-            disableInternetFeatures()
-        }
-    }
-
-    fun grantInternetConsentFromProfile() {
-        internetConsentManager.grantConsent()
-        enableInternetFeatures()
-    }
-
-    fun enableInternetFeatures() {
-        if (internetConsentManager.canUseInternet()) {
-            hasInternetAccess.value = true
-            refreshDataFromNetwork()
-        } else {
-            hasInternetAccess.value = false
-        }
-    }
-
-    fun disableInternetFeatures() {
-        hasInternetAccess.value = false
     }
 
     private fun checkLocalCache() {
@@ -313,109 +282,31 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         storeRepository.allStores.observeForever(localStoreObserver)
     }
 
-    private fun refreshDataFromNetwork() {
-        if (!internetConsentManager.hasInternetConsent()) return
-        if (!internetConsentManager.isInternetAvailable()) return
+    private val refreshInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Actualizare automată: apelată la pornire și la fiecare revenire în aplicație.
+     * Descarcă din Firebase doar dacă datele de pe telefon au peste 6 ore sau lipsesc,
+     * așa că nu există apeluri inutile și nici nevoie de un buton manual.
+     */
+    fun refreshIfStale() {
+        if (!NetworkUtils.isOnline(getApplication())) {
+            isDataLoaded.value = true
+            return
+        }
+        if (!refreshInProgress.compareAndSet(false, true)) return
 
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    launch { storeRepository.refreshStores() }
-                    launch { dashboardRepository.refreshCategories() }
-                    launch { dashboardRepository.refreshBanners() }
-                    launch { dashboardRepository.refreshSubCategories() }
+                    val storesUpdated = storeRepository.refreshStores()
+                    dashboardRepository.refreshMetadata(force = storesUpdated)
                 }
             } catch (e: Exception) {
                 com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
-            }
-
-            delay(5000)
-            if (!isDataLoaded.value) {
-                isDataLoaded.value = true
-            }
-        }
-    }
-
-    private val ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000L
-    private val PREF_LAST_FORCE_REFRESH = "last_force_refresh_timestamp"
-
-    fun forceRefreshAllData(onFinished: () -> Unit) {
-        if (!internetConsentManager.isInternetAvailable()) {
-            viewModelScope.launch(Dispatchers.Main) {
-                Toast.makeText(getApplication(), "Fără conexiune la internet!", Toast.LENGTH_LONG).show()
-                onFinished()
-            }
-            return
-        }
-
-        val prefs = getApplication<Application>().getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        val lastRefreshTime = prefs.getLong(PREF_LAST_FORCE_REFRESH, 0L)
-        val currentTime = System.currentTimeMillis()
-
-        if (currentTime - lastRefreshTime < ONE_WEEK_MS) {
-            val remainingMs = lastRefreshTime + ONE_WEEK_MS - currentTime
-            val daysRemaining = (remainingMs / (1000 * 60 * 60 * 24)).toInt()
-            val hoursRemaining = ((remainingMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)).toInt()
-
-            val message = when {
-                daysRemaining > 1 -> "Poți actualiza din nou în $daysRemaining zile și $hoursRemaining ore"
-                daysRemaining == 1 -> "Poți actualiza din nou în 1 zi și $hoursRemaining ore"
-                hoursRemaining > 1 -> "Poți actualiza din nou în $hoursRemaining ore"
-                hoursRemaining == 1 -> "Poți actualiza din nou în 1 oră"
-                else -> "Poți actualiza din nou în câteva minute"
-            }
-
-            viewModelScope.launch(Dispatchers.Main) {
-                Toast.makeText(getApplication(), message, Toast.LENGTH_LONG).show()
-                onFinished()
-            }
-            return
-        }
-
-        if (isRefreshing.value) return
-        isRefreshing.value = true
-
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    storeRepository.refreshStores(forceRefresh = true)
-
-                    val imageLoader = Coil.imageLoader(application)
-                    allStoresRaw.forEach { store ->
-                        val request = ImageRequest.Builder(application)
-                            .data(store.ImagePath)
-                            .build()
-                        imageLoader.enqueue(request)
-                    }
-
-                    dashboardRepository.refreshCategories()
-                    dashboardRepository.refreshBanners()
-                    dashboardRepository.refreshSubCategories()
-
-                    prefs.edit().putLong(PREF_LAST_FORCE_REFRESH, System.currentTimeMillis()).apply()
-                }
-
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        getApplication(),
-                        "Datele au fost actualizate cu succes!",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        getApplication(),
-                        "Eroare la actualizare: ${e.localizedMessage}",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
             } finally {
-                withContext(Dispatchers.Main) {
-                    isRefreshing.value = false
-                    onFinished()
-                }
+                refreshInProgress.set(false)
+                isDataLoaded.value = true
             }
         }
     }
@@ -432,6 +323,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     .addOnSuccessListener { location ->
                         if (location != null) {
                             updateUserLocation(location)
+                        } else {
+                            // lastLocation e null după repornirea telefonului: cerem o poziție proaspătă.
+                            fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+                                .addOnSuccessListener { fresh -> fresh?.let { updateUserLocation(it) } }
                         }
                     }
             } catch (e: SecurityException) { }
@@ -446,7 +341,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val distanceMoved = lastCalculationLocation?.distanceTo(location) ?: Float.MAX_VALUE
         val timeSinceLastCalc = System.currentTimeMillis() - lastCalculationTimestamp
 
-        val shouldRecalculate = distanceMoved >= 3f || timeSinceLastCalc > 3000L
+        val shouldRecalculate = distanceMoved >= 15f || timeSinceLastCalc > 30_000L
 
         if (!shouldRecalculate) return
 
@@ -552,35 +447,25 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateUserName(newName: String) {
-        if (newName.isBlank() || newName == userName.value) {
-            return
-        }
-
-        if (userPoints.value >= 50) {
-            removePoints(50)
-            userName.value = newName
-            userManager.saveName(newName)
-            Toast.makeText(getApplication(), "Nume actualizat! (-50 XP)", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(getApplication(), "Nu ai destule puncte! (Necesar: 50 XP)", Toast.LENGTH_LONG).show()
-        }
+        val clean = newName.trim().take(20)
+        if (clean.isBlank() || clean == userName.value) return
+        userName.value = clean
+        userManager.saveName(clean)
+        Toast.makeText(getApplication(), "Nume actualizat!", Toast.LENGTH_SHORT).show()
     }
 
     fun updateUserImage(uri: Uri) {
-        if (userPoints.value >= 100) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val internalPath = userManager.copyImageToInternalStorage(uri)
-                withContext(Dispatchers.Main) {
-                    if (internalPath != null) {
-                        removePoints(100)
-                        userImagePath.value = internalPath
-                        userManager.saveImagePath(internalPath)
-                        Toast.makeText(getApplication(), "Poză actualizată! (-100 XP)", Toast.LENGTH_SHORT).show()
-                    }
+        viewModelScope.launch(Dispatchers.IO) {
+            val internalPath = userManager.copyImageToInternalStorage(uri)
+            withContext(Dispatchers.Main) {
+                if (internalPath != null) {
+                    userImagePath.value = internalPath
+                    userManager.saveImagePath(internalPath)
+                    Toast.makeText(getApplication(), "Poză actualizată!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(getApplication(), "Nu am putut încărca poza. Încearcă alta.", Toast.LENGTH_LONG).show()
                 }
             }
-        } else {
-            Toast.makeText(getApplication(), "Nu ai destule puncte! (Necesar: 100 XP)", Toast.LENGTH_LONG).show()
         }
     }
 

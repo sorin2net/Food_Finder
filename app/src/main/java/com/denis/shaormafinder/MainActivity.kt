@@ -7,6 +7,7 @@ import android.os.Parcelable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -14,35 +15,41 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.core.app.ActivityCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.denis.shaormafinder.domain.StoreModel
-import com.denis.shaormafinder.repository.InternetConsentManager
-import com.denis.shaormafinder.screens.common.InternetConsentDialog
 import com.denis.shaormafinder.screens.dashboard.DashboardScreen
 import com.denis.shaormafinder.screens.map.MapScreen
 import com.denis.shaormafinder.screens.random.RandomRecommenderScreen
 import com.denis.shaormafinder.screens.results.AllStoresScreen
 import com.denis.shaormafinder.screens.results.ResultList
 import com.denis.shaormafinder.viewModel.DashboardViewModel
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
+import com.denis.shaormafinder.utils.PlayEngagement
+import androidx.activity.result.IntentSenderRequest
 import kotlinx.parcelize.Parcelize
 
 class MainActivity : ComponentActivity() {
 
     private val dashboardViewModel: DashboardViewModel by viewModels()
-    private lateinit var internetConsentManager: InternetConsentManager
+    // Rezultatul ferestrei de update din Play nu ne interesează (dacă refuză, întrebăm peste 3 zile).
+    private val updateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        internetConsentManager = InternetConsentManager(applicationContext)
+        if (savedInstanceState == null) {
+            PlayEngagement.checkForUpdate(this, updateLauncher)
+        }
+        // Aplicația are temă închisă: forțăm iconițe deschise pe barele de sistem,
+        // indiferent de tema telefonului (altfel pe tema light iconițele devin invizibile).
+        val barColor = android.graphics.Color.parseColor("#212121")
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(barColor)
+        )
 
         val locationPermissionRequest = registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -78,6 +85,8 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_RESUME -> {
+                            PlayEngagement.maybeAskForReview(this@MainActivity)
+                            dashboardViewModel.refreshIfStale()
                             dashboardViewModel.startUsageTimer()
                             dashboardViewModel.checkLocationPermission()
 
@@ -92,6 +101,9 @@ class MainActivity : ComponentActivity() {
                             dashboardViewModel.stopUsageTimer()
                             dashboardViewModel.stopLocationUpdates()
                         }
+                        Lifecycle.Event.ON_STOP -> {
+                            PlayEngagement.installDownloadedUpdateIfAny(applicationContext)
+                        }
                         else -> {}
                     }
                 }
@@ -101,10 +113,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MainApp(
-                dashboardViewModel = dashboardViewModel,
-                internetConsentManager = internetConsentManager
-            )
+            MainApp(dashboardViewModel = dashboardViewModel)
         }
     }
 }
@@ -126,7 +135,7 @@ sealed class Screen : Parcelable {
     ) : Screen()
 
     @Parcelize
-    data class ViewAll(val id: String, val mode: String) : Screen()
+    data class ViewAll(val id: String, val mode: String, val sort: String = "DISTANCE") : Screen()
 
     @Parcelize
     object RandomRecommender : Screen()
@@ -144,21 +153,7 @@ val BackStackSaver = listSaver<SnapshotStateList<Screen>, Screen>(
 )
 
 @Composable
-fun MainApp(
-    dashboardViewModel: DashboardViewModel,
-    internetConsentManager: InternetConsentManager
-) {
-    val systemUiController = rememberSystemUiController()
-    val context = LocalContext.current
-
-    LaunchedEffect(Unit) {
-        systemUiController.isNavigationBarVisible = false
-        systemUiController.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    }
-
-    systemUiController.setStatusBarColor(color = colorResource(R.color.white))
-
+fun MainApp(dashboardViewModel: DashboardViewModel) {
     val backStack = rememberSaveable(
         saver = BackStackSaver
     ) {
@@ -168,31 +163,6 @@ fun MainApp(
     }
 
     val currentScreen = backStack.lastOrNull() ?: Screen.Dashboard
-
-    var showInternetConsentDialog by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        if (!internetConsentManager.hasAskedForConsent() && !internetConsentManager.hasInternetConsent()) {
-            showInternetConsentDialog = true
-        } else if (internetConsentManager.hasInternetConsent()) {
-            dashboardViewModel.enableInternetFeatures()
-        }
-    }
-
-    if (showInternetConsentDialog) {
-        InternetConsentDialog(
-            onAccept = {
-                internetConsentManager.grantConsent()
-                dashboardViewModel.enableInternetFeatures()
-                showInternetConsentDialog = false
-            },
-            onDecline = {
-                internetConsentManager.markConsentAsked()
-                dashboardViewModel.disableInternetFeatures()
-                showInternetConsentDialog = false
-            }
-        )
-    }
 
     fun popBackStack() {
         if (backStack.size > 1) {
@@ -232,7 +202,7 @@ fun MainApp(
 
         Screen.RandomRecommender -> {
             RandomRecommenderScreen(
-                allStores = dashboardViewModel.liveAllStores,
+                allStores = dashboardViewModel.cityStores,
                 viewModel = dashboardViewModel,
                 onBackClick = { popBackStack() },
                 onStoreClick = navigateToMap
@@ -246,12 +216,12 @@ fun MainApp(
                 title = screen.title,
                 onBackClick = { popBackStack() },
                 onStoreClick = navigateToMap,
-                onSeeAllClick = { mode ->
-                    backStack.add(Screen.ViewAll(screen.id, mode))
+                onSeeAllClick = { mode, sort ->
+                    backStack.add(Screen.ViewAll(screen.id, mode, sort))
                 },
                 isStoreFavorite = { store -> dashboardViewModel.isFavorite(store) },
                 onFavoriteToggle = { store -> dashboardViewModel.toggleFavorite(store) },
-                allGlobalStores = dashboardViewModel.liveAllStores,
+                allGlobalStores = dashboardViewModel.cityStores,
                 userLocation = dashboardViewModel.currentUserLocation,
                 lastUpdateTick = dashboardViewModel.lastCalculationTimestamp
             )
@@ -259,18 +229,14 @@ fun MainApp(
 
         is Screen.ViewAll -> {
             val updateTick = dashboardViewModel.lastCalculationTimestamp
-            val liveFilteredList by remember(screen.mode, screen.id, dashboardViewModel.liveAllStores,updateTick) {
+            val cityStores = dashboardViewModel.cityStores
+            val sort = com.denis.shaormafinder.domain.StoreSort.fromName(screen.sort)
+            val liveFilteredList by remember(screen.mode, screen.id, screen.sort, cityStores, updateTick) {
                 derivedStateOf {
-                    val list = dashboardViewModel.liveAllStores
+                    val list = cityStores
                     when (screen.mode) {
-                        "popular" -> {
-                            list.filter { it.CategoryIds.contains(screen.id) && it.IsPopular }
-                                .sortedBy { if (it.distanceToUser < 0) Float.MAX_VALUE else it.distanceToUser }
-                        }
-                        "nearest", "nearest_all" -> {
-                            list.filter { it.CategoryIds.contains(screen.id) }
-                                .sortedBy { if (it.distanceToUser < 0) Float.MAX_VALUE else it.distanceToUser }
-                        }
+                        "popular" -> sort.sort(list.filter { it.CategoryIds.contains(screen.id) && it.IsPopular })
+                        "nearest", "nearest_all" -> sort.sort(list.filter { it.CategoryIds.contains(screen.id) })
                         else -> emptyList()
                     }
                 }
@@ -284,7 +250,9 @@ fun MainApp(
                 isStoreFavorite = { store -> dashboardViewModel.isFavorite(store) },
                 onFavoriteToggle = { store -> dashboardViewModel.toggleFavorite(store) },
                 preLoadedList = liveFilteredList,
-                userLocation = dashboardViewModel.currentUserLocation
+                userLocation = dashboardViewModel.currentUserLocation,
+                isDataLoaded = dashboardViewModel.isDataLoaded.value,
+                sort = sort
             )
         }
 

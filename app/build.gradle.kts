@@ -10,6 +10,16 @@ plugins {
     id("kotlin-kapt")
 }
 
+// Semnarea release se citește din local.properties (fișier ignorat de git):
+//   RELEASE_STORE_FILE=../keystores/key_shaorma_finder.jks
+//   RELEASE_STORE_PASSWORD=...
+//   RELEASE_KEY_ALIAS=...
+//   RELEASE_KEY_PASSWORD=...
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.denis.shaormafinder"
     compileSdk = 36
@@ -17,26 +27,18 @@ android {
     defaultConfig {
         applicationId = "com.denis.shaormafinder"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val keystoreFile = project.rootProject.file("local.properties")
-        val properties = Properties()
-        if (keystoreFile.exists()) {
-            properties.load(keystoreFile.inputStream())
-        }
-
-        val apiKey = properties.getProperty("MAPS_API_KEY")
+        val apiKey = localProps.getProperty("MAPS_API_KEY")
         if (apiKey.isNullOrBlank()) {
             throw org.gradle.api.GradleException("EROARE: MAPS_API_KEY nu a fost găsit în local.properties!")
         }
 
         manifestPlaceholders["MAPS_API_KEY"] = apiKey
-
-        buildConfigField("long", "BUILD_TIMESTAMP", "${System.currentTimeMillis()}L")
     }
 
     bundle {
@@ -45,10 +47,26 @@ android {
         abi { enableSplit = true }
     }
 
+    signingConfigs {
+        create("release") {
+            val storePath = localProps.getProperty("RELEASE_STORE_FILE")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = rootProject.file(storePath)
+                storePassword = localProps.getProperty("RELEASE_STORE_PASSWORD")
+                keyAlias = localProps.getProperty("RELEASE_KEY_ALIAS")
+                keyPassword = localProps.getProperty("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            if (!localProps.getProperty("RELEASE_STORE_FILE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // R8: micșorează aplicația (era 54 MB la descărcare) și o face mai rapidă.
+            isMinifyEnabled = true
+            isShrinkResources = true
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -119,8 +137,8 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
 
+    implementation(platform("com.google.firebase:firebase-bom:34.4.0"))
     implementation(libs.firebase.database)
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-crashlytics")
     implementation("com.google.firebase:firebase-analytics")
 
@@ -133,16 +151,18 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
 
     implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("com.google.accompanist:accompanist-pager-indicators:0.36.0")
     implementation("androidx.constraintlayout:constraintlayout-compose:1.1.1")
-    implementation("com.google.accompanist:accompanist-systemuicontroller:0.36.0")
     implementation("com.google.maps.android:maps-compose:6.12.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2")
-    implementation("androidx.compose.runtime:runtime-livedata:1.5.4")
-    implementation("androidx.compose.material:material-icons-extended:1.5.4")
-    implementation("com.google.android.gms:play-services-location:21.0.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.compose.runtime:runtime-livedata")
+    implementation("androidx.compose.material:material")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("com.google.android.play:review-ktx:2.0.2")
 
-    val room_version = "2.7.0-alpha13"
+    val room_version = "2.7.2"
     implementation("androidx.room:room-runtime:$room_version")
     implementation("androidx.room:room-ktx:$room_version")
     kapt("androidx.room:room-compiler:$room_version")

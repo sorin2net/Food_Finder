@@ -1,6 +1,9 @@
 package com.denis.shaormafinder.screens.dashboard
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.BottomAppBar
@@ -51,6 +54,11 @@ fun BottomBar(
 ) {
     val bottomMenuItemList = prepareBottomMenu()
 
+    // Fundalul se întinde sub bara de gesturi, iar butoanele stau deasupra ei (edge-to-edge).
+    Box(modifier = Modifier
+        .background(colorResource(R.color.black3))
+        .navigationBarsPadding()
+    ) {
     BottomAppBar(
         backgroundColor = colorResource(R.color.black3),
         elevation = 3.dp
@@ -82,6 +90,7 @@ fun BottomBar(
                 }
             )
         }
+    }
     }
 }
 

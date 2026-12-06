@@ -42,18 +42,25 @@ class UserManager(private val context: Context) {
         return sharedPreferences.getString("user_image_path", null)
     }
 
+    /**
+     * Copiază poza aleasă în memoria aplicației. Fiecare poză primește un nume nou,
+     * altfel Coil (care ține imaginile în cache după cale) ar afișa în continuare poza veche.
+     */
     fun copyImageToInternalStorage(uri: Uri): String? {
         return try {
-            val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-            val fileName = "profile_picture.jpg"
-            val file = File(context.filesDir, fileName)
-            val outputStream = FileOutputStream(file)
-            inputStream?.copyTo(outputStream)
-            inputStream?.close()
-            outputStream.close()
+            val file = File(context.filesDir, "profile_${System.currentTimeMillis()}.jpg")
+            val copied = context.contentResolver.openInputStream(uri)?.use { input: InputStream ->
+                FileOutputStream(file).use { output -> input.copyTo(output) }
+            } ?: return null
+            if (copied <= 0L) {
+                file.delete()
+                return null
+            }
+            // Ștergem pozele vechi ca să nu se adune fișiere.
+            context.filesDir.listFiles { f -> f.name.startsWith("profile_") && f != file }
+                ?.forEach { it.delete() }
             file.absolutePath
         } catch (e: Exception) {
-            e.printStackTrace()
             null
         }
     }

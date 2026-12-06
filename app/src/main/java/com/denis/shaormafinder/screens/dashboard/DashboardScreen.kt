@@ -12,12 +12,12 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.colorResource
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.domain.BannerModel
 import com.denis.shaormafinder.domain.CategoryModel
 import com.denis.shaormafinder.domain.StoreModel
-import com.denis.shaormafinder.utils.LockScreenOrientation
 import com.denis.shaormafinder.viewModel.DashboardViewModel
 
 @Composable
@@ -27,7 +27,6 @@ fun DashboardScreen(
     onBannerClick: () -> Unit,
     viewModel: DashboardViewModel
 ) {
-    LockScreenOrientation()
 
     val categoryList by viewModel.loadCategory().observeAsState(initial = emptyList())
     val bannerList by viewModel.loadBanner().observeAsState(initial = emptyList())
@@ -80,6 +79,15 @@ fun DashboardScreen(
                                 wishlistCount = viewModel.favoriteStores.size,
                                 points = viewModel.userPoints.value,
                                 viewModel = viewModel
+                            )
+                        }
+                        item {
+                            CitySelector(
+                                selection = viewModel.citySelection,
+                                activeCity = viewModel.activeCity,
+                                cities = viewModel.availableCities,
+                                onSelect = { viewModel.selectCity(it) },
+                                modifier = Modifier.padding(top = 20.dp)
                             )
                         }
                         item { CategorySection(categories, showCategoryLoading, onCategoryClick) }

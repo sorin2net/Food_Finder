@@ -39,10 +39,10 @@ class DashboardRepository(
                 }
 
                 if (categories.isNotEmpty()) {
-                    categoryDao.insertAll(categories)
+                    categoryDao.replaceAll(categories)
                 }
             } catch (e: Exception) {
-                // Fail silently or handle error without logging to production console
+                com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
             }
         }
     }
@@ -62,7 +62,7 @@ class DashboardRepository(
                 }
 
                 if (banners.isNotEmpty()) {
-                    bannerDao.insertAll(banners)
+                    bannerDao.replaceAll(banners)
                 }
             } catch (e: Exception) {
                 com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
@@ -88,7 +88,7 @@ class DashboardRepository(
                 }
 
                 if (subCategories.isNotEmpty()) {
-                    subCategoryDao.insertAll(subCategories)
+                    subCategoryDao.replaceAll(subCategories)
                 }
             } catch (e: Exception) {
                 com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
@@ -122,6 +122,19 @@ class DashboardRepository(
 
     fun getSubCategoriesByCategory(categoryId: String): LiveData<List<SubCategoryModel>> {
         return subCategoryDao.getSubCategoriesByCategory(categoryId)
+    }
+
+    /**
+     * Categoriile, bannerele și subcategoriile se schimbă rar: le descărcăm doar împreună cu
+     * localurile (o dată la 6 ore) sau dacă lipsesc de pe telefon (ex: prima pornire eșuată).
+     */
+    suspend fun refreshMetadata(force: Boolean) {
+        if (force || !hasCachedCategories()) refreshCategories()
+        if (force || !hasCachedBanners()) refreshBanners()
+        val hasSubCategories = withContext(Dispatchers.IO) {
+            runCatching { subCategoryDao.getTotalCount() > 0 }.getOrDefault(false)
+        }
+        if (force || !hasSubCategories) refreshSubCategories()
     }
 
     suspend fun hasCachedCategories(): Boolean {

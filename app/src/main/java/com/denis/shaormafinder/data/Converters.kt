@@ -11,6 +11,19 @@ class Converters {
     }
 
     @TypeConverter
+    fun fromStringMap(value: Map<String, String>?): String = Gson().toJson(value ?: emptyMap<String, String>())
+
+    @TypeConverter
+    fun toStringMap(value: String): Map<String, String> {
+        val mapType = object : TypeToken<Map<String, String>>() {}.type
+        return try {
+            Gson().fromJson<Map<String, String>>(value, mapType) ?: emptyMap()
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    @TypeConverter
     fun toStringList(value: String): List<String> {
         val listType = object : TypeToken<List<String>>() {}.type
         return try {

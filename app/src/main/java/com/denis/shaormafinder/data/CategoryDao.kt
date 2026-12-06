@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.denis.shaormafinder.domain.CategoryModel
 
 @Dao
@@ -23,4 +24,11 @@ interface CategoryDao {
 
     @Query("SELECT COUNT(*) FROM categories")
     fun getCategoryCount(): Int
+
+    /** Înlocuiește tot conținutul tabelei (șterge ce nu mai există în Firebase). */
+    @Transaction
+    suspend fun replaceAll(categories: List<CategoryModel>) {
+        deleteAll()
+        insertAll(categories)
+    }
 }
