@@ -188,7 +188,8 @@ fun ResultList(
                                     item = store,
                                     isFavorite = isStoreFavorite(store),
                                     onFavoriteClick = { onFavoriteToggle(store) },
-                                    onClick = { onStoreClick(store) }
+                                    onClick = { onStoreClick(store) },
+                                    fillCell = true
                                 )
                             }
                         }

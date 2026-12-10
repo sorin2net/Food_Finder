@@ -97,7 +97,8 @@ fun AllStoresScreen(
                                 item = item,
                                 isFavorite = isStoreFavorite(item),
                                 onFavoriteClick = { onFavoriteToggle(item) },
-                                onClick = { onStoreClick(item) }
+                                onClick = { onStoreClick(item) },
+                                fillCell = true
                             )
                         }
                     }

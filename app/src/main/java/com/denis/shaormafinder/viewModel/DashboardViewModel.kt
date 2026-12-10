@@ -46,6 +46,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Categoriile, bannerele și subcategoriile se descarcă cel mult o dată la 12 ore. */
+private const val METADATA_EVERY_MS = 12 * 3_600_000L
+
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
     private val recalculationMutex = Mutex()
     private val favoritesManager = FavoritesManager(application.applicationContext)
@@ -160,6 +163,27 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** Localurile din orașul activ — folosite de categorii, liste și roată. */
     val cityStores: List<StoreModel> by derivedStateOf { Cities.filter(liveAllStores, activeCity) }
 
+    /**
+     * "Lângă mine" fără acces la locație: nu descărcăm nimic, utilizatorul trebuie să aleagă orașul.
+     * Butonul de oraș de pe ecranul principal se evidențiază.
+     */
+    val needsCityChoice: Boolean by derivedStateOf {
+        citySelection == Cities.Selection.NearMe && cityIndex.isNotEmpty() &&
+            currentUserLocation == null && !isLocationPermissionGranted.value
+    }
+
+    /**
+     * Roata folosește distanța doar dacă utilizatorul e chiar în orașul afișat.
+     * Dacă e în Iași și alege Cluj, roata alege din tot Clujul, nu doar din marginea apropiată de Iași.
+     */
+    val wheelUsesDistance: Boolean by derivedStateOf {
+        val loc = currentUserLocation ?: return@derivedStateOf false
+        val city = activeCity ?: return@derivedStateOf true
+        val index = cityIndex
+        if (index.isEmpty()) return@derivedStateOf true
+        Cities.cityOfUser(index, loc.latitude, loc.longitude)?.name.equals(city, ignoreCase = true)
+    }
+
     fun selectCity(selection: Cities.Selection) {
         citySelection = selection
         cityPrefs.edit().putString("selection", Cities.encode(selection)).apply()
@@ -170,7 +194,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** Orașul "Lângă mine" pentru care am cerut ultima dată datele (ca să descărcăm altul doar când se schimbă). */
     private var lastNearMeSlug: String? = null
 
-    var isLocationPermissionGranted = mutableStateOf(false)
+    var isLocationPermissionGranted = mutableStateOf(hasLocationPermission())
 
     var userName = mutableStateOf("Utilizatorule")
     var userImagePath = mutableStateOf<String?>(null)
@@ -182,6 +206,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         loadUserData()
         loadFavorites()
+        award(com.denis.shaormafinder.domain.Xp.Source.DAILY_VISIT)
 
         viewModelScope.launch {
             checkLocalCache()
@@ -193,16 +218,55 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
             refreshIfStale()
         }
+        watchNetwork()
     }
 
-    fun addPoints(amount: Int) {
+    /** Când revine internetul, descărcăm orașul ales (dacă lipsește sau e vechi). */
+    private val networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            viewModelScope.launch(Dispatchers.Main) { refreshIfStale() }
+        }
+    }
+
+    private fun watchNetwork() {
+        runCatching {
+            val cm = getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
+            cm?.registerDefaultNetworkCallback(networkCallback)
+        }
+    }
+
+    private fun addPoints(amount: Int) {
+        if (amount <= 0) return
         userPoints.value += amount
         userManager.savePoints(userPoints.value)
     }
 
-    fun removePoints(amount: Int) {
-        userPoints.value = (userPoints.value - amount).coerceAtLeast(0)
-        userManager.savePoints(userPoints.value)
+    private fun today(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    /** Acordă XP după regulile din Xp (limite pe zi). Întoarce câte puncte s-au dat. */
+    private fun award(source: com.denis.shaormafinder.domain.Xp.Source, id: String? = null): Int {
+        val favorites = favoriteStoreIds.toSet()
+        val grant = com.denis.shaormafinder.domain.Xp.grant(
+            userManager.getXpDay(), source, today(), id,
+            everFavorited = if (source == com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED) userManager.getFavoritedForXp(favorites - (id ?: "")) else emptySet()
+        )
+        userManager.saveXpDay(grant.day)
+        if (grant.points > 0 && source == com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED && id != null) {
+            userManager.addFavoritedForXp(id, favorites)
+        }
+        addPoints(grant.points)
+        return grant.points
+    }
+
+    /** Câte reclame mai dau XP azi. */
+    fun adsLeftToday(): Int = com.denis.shaormafinder.domain.Xp.adsLeftToday(userManager.getXpDay(), today())
+
+    /** Reclama a fost văzută până la capăt: XP (în limita zilei). */
+    fun onAdRewarded(): Int = award(com.denis.shaormafinder.domain.Xp.Source.REWARDED_AD)
+
+    fun onWheelSpun() {
+        award(com.denis.shaormafinder.domain.Xp.Source.WHEEL_SPIN)
     }
 
     fun startUsageTimer() {
@@ -213,7 +277,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 delay(60000)
 
                 withContext(Dispatchers.Main) {
-                    addPoints(1)
+                    award(com.denis.shaormafinder.domain.Xp.Source.TIME_IN_APP)
                     userManager.saveLastTimerTimestamp(System.currentTimeMillis())
                 }
             }
@@ -226,8 +290,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         userManager.saveLastTimerTimestamp(System.currentTimeMillis())
     }
 
-    fun onStoreOpenedOnMap() {
-        addPoints(10)
+    fun onStoreOpenedOnMap(store: StoreModel) {
+        award(com.denis.shaormafinder.domain.Xp.Source.STORE_OPENED, store.getUniqueId())
     }
 
     fun checkLocationPermission() {
@@ -314,7 +378,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     /**
      * Actualizare automată: apelată la pornire și la fiecare revenire în aplicație.
-     * Descarcă din Firebase doar dacă datele de pe telefon au peste 6 ore sau lipsesc,
+     * Descarcă din Firebase doar dacă datele de pe telefon au peste 12 ore sau lipsesc,
      * așa că nu există apeluri inutile și nici nevoie de un buton manual.
      * Din v1.2 se descarcă doar orașul activ ("Toate orașele" le descarcă pe toate).
      */
@@ -329,7 +393,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
         refreshPending = false
 
-        val selection = citySelection
+        var selection = citySelection
         val location = currentUserLocation
         val permission = hasLocationPermission()
 
@@ -337,6 +401,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 val index = withContext(Dispatchers.IO) { storeRepository.loadCityIndex() }
                 cityIndex = index
+                // Orașul salvat nu mai există în listă (scos sau redenumit): revenim la "Lângă mine".
+                val chosen = selection
+                if (chosen is Cities.Selection.Specific && index.isNotEmpty() && Cities.findByName(index, chosen.name) == null) {
+                    selection = Cities.Selection.NearMe
+                    citySelection = selection
+                    cityPrefs.edit().putString("selection", Cities.encode(selection)).apply()
+                }
                 withContext(Dispatchers.IO) {
                     val storesUpdated = if (index.isEmpty()) {
                         storeRepository.refreshStores()
@@ -347,7 +418,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                         if (slugs == null) false else storeRepository.refreshCities(slugs, index)
                     }
-                    dashboardRepository.refreshMetadata(force = storesUpdated)
+                    // Categoriile și bannerele se schimbă rar: cel mult o dată la 12 ore, nu la fiecare oraș nou.
+                    val now = System.currentTimeMillis()
+                    val metaDue = now - cityPrefs.getLong("metadata_at", 0L) > METADATA_EVERY_MS
+                    dashboardRepository.refreshMetadata(force = storesUpdated && metaDue)
+                    if (storesUpdated && metaDue) cityPrefs.edit().putLong("metadata_at", now).apply()
                 }
             } catch (e: Exception) {
                 com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
@@ -461,6 +536,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     popularStores.clear()
                     popularStores.addAll(finalSortedList.filter { it.IsPopular })
 
+                    migrateMovedFavorites(finalSortedList)
                     favoriteStores.clear()
                     favoriteStores.addAll(finalSortedList.filter { isFavorite(it) })
 
@@ -476,8 +552,25 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Favoritele unui local mutat în alt oraș (ex: bucuresti_x devenit ilfov_x) trec pe cheia nouă. */
+    private fun migrateMovedFavorites(stores: List<StoreModel>) {
+        val moved = com.denis.shaormafinder.domain.FavoriteKeys.movedKeys(
+            favoriteStoreIds.toSet(), stores.map { it.getUniqueId() }
+        )
+        for ((old, new) in moved) {
+            favoritesManager.removeFavorite(old)
+            favoritesManager.addFavorite(new)
+            favoriteStoreIds.remove(old)
+            if (!favoriteStoreIds.contains(new)) favoriteStoreIds.add(new)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        runCatching {
+            getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
+                ?.unregisterNetworkCallback(networkCallback)
+        }
         stopUsageTimer()
         stopLocationUpdates()
         if (::localStoreObserver.isInitialized) {
@@ -542,11 +635,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (favoriteStoreIds.contains(uniqueKey)) {
             favoritesManager.removeFavorite(uniqueKey)
             favoriteStoreIds.remove(uniqueKey)
-            removePoints(10)
         } else {
+            award(com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED, uniqueKey)
             favoritesManager.addFavorite(uniqueKey)
             favoriteStoreIds.add(uniqueKey)
-            addPoints(10)
         }
         processData()
     }
@@ -554,30 +646,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun loadCategory(): LiveData<List<CategoryModel>> = dashboardRepository.allCategories
     fun loadBanner(): LiveData<List<BannerModel>> = dashboardRepository.allBanners
 
-    fun getUserRank(): String {
-        val points = userPoints.value
-        return when {
-            points < 100 -> "La Dietă"
-            points in 100..199 -> "Ciugulitor"
-            points in 200..349 -> "Pofticios"
-            points in 350..499 -> "Mâncăcios"
-            points in 500..749 -> "Gurmand"
-            points in 750..999 -> "Devorator"
-            else -> "Sultan"
-        }
-    }
+    fun getUserRank(): String = com.denis.shaormafinder.domain.Xp.rankFor(userPoints.value).name
 
-    fun getRankProgress(): Float {
+    fun getRankProgress(): Float = com.denis.shaormafinder.domain.Xp.progress(userPoints.value)
+
+    /** "Încă 120 XP până la Pofticios" sau null la rangul maxim. */
+    fun nextRankText(): String? {
         val points = userPoints.value
-        val (start, end) = when {
-            points < 100 -> 0 to 100
-            points in 100..199 -> 100 to 200
-            points in 200..349 -> 200 to 350
-            points in 350..499 -> 350 to 500
-            points in 500..749 -> 500 to 750
-            points in 750..999 -> 750 to 1000
-            else -> return 1.0f
-        }
-        return ((points - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+        val next = com.denis.shaormafinder.domain.Xp.nextRank(points) ?: return null
+        return "Încă ${next.minPoints - points} XP până la ${next.name}"
     }
 }

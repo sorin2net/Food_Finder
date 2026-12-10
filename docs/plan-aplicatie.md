@@ -1,0 +1,72 @@
+# Plan aplicație Shaorma Finder
+
+Fișier de lucru pentru Claude: ce e făcut, ce urmează și cum vrem să fie făcut.
+Se citește la începutul fiecărei sesiuni și se actualizează după fiecare pas terminat.
+
+## Reguli de lucru
+
+- Datele cu orașele și locațiile le pun alți agenți în Firebase. Claude lucrează doar la aplicație.
+- Ultima stare a datelor: `locatii/shaorma-finder-default-rtdb-export.json` (pe 10.12.2026: 17 orașe, 1076 locații, Ilfov separat de București).
+- Un punct pe rând. Întâi analiză, apoi implementare, apoi test pe emulator.
+- Înainte de orice update în Google Play, utilizatorul vede textul complet al descrierii și al noutăților și confirmă.
+- Git: Claude nu dă niciodată add, commit sau push. Îi dă utilizatorului comenzile.
+- Orice modificare în Firebase (date sau reguli) se face doar cu acordul explicit al utilizatorului, cu backup înainte.
+- Fără costuri: planul Firebase rămâne Spark (gratuit).
+- Din `locatii/` se șterge doar după ce utilizatorul confirmă lista (îl folosesc și alți agenți).
+- Cheile locațiilor (ex: `iasi_mesopotamia_moldova_mall`) nu trebuie schimbate: favoritele userilor sunt salvate după cheie.
+
+## Cele 7 puncte
+
+### 1. Nodul vechi `Stores` (doar Iași)
+- Îl folosesc doar userii cu v1.1.0. v1.2.0 citește `Cities` și `StoresByCity`.
+- Utilizatorul spune (10.12) că lumea a dat update. Ștergerea nodului din Firebase se face doar cu acordul lui explicit.
+- Starea: NEÎNCEPUT.
+
+### 2. Căutare la alegerea orașului
+- Există deja în v1.2.0 (bara apare când sunt peste 6 orașe).
+- Starea: FĂCUT.
+
+### 3. Descărcări economice
+- Se descarcă doar orașul activ. La „Toate orașele” se descarcă doar orașele lipsă sau vechi.
+- Valabilitate date: 12 ore (era 6).
+- Fără acces la locație: nu se mai descarcă toate orașele, userul alege orașul.
+- „Lângă mine” departe de toate orașele: se descarcă cel mai apropiat oraș, nu toate.
+- Când revine internetul, se descarcă automat orașul ales.
+- Favoritele cu chei mutate (ex: `bucuresti_x` devenit `ilfov_x`) se recuperează automat.
+- Categoriile și bannerele: cel mult o dată la 12 ore, nu la fiecare oraș nou.
+- Starea: FĂCUT în cod (10.12), testat pe emulator, nepublicat. Fișiere: `Cities.kt`, `StoreRepository.kt`, `DashboardViewModel.kt`, `FavoriteKeys.kt`, `CitySelector.kt`.
+
+### 4. Ecran de detalii + recenzii
+- 4a: ecran nou la apăsarea pe local (poză, adresă, oraș, program, preț, carne, categorii, Wolt/Glovo/Bolt, favorite, sunat, raportare, buton „Vezi pe hartă”).
+- 4b: recenzii 1-5 stele + comentariu. Plan: Firebase Realtime Database + Anonymous Auth (fără cont), o recenzie per user per local, avatare dintr-un set al aplicației (Storage cere plan plătit), buton de raportare obligatoriu (regulile Google Play pentru conținut generat de useri), termeni actualizați. Rating și număr de recenzii descărcate cu orașul, comentariile doar la deschiderea localului. Popularitatea după recenzii și deschideri, în locul IsPopular.
+- Starea: NEÎNCEPUT (după 3, 5, 6, 7).
+
+### 5. XP nou
+- Mai multe ranguri, XP mai greu de obținut, limite pe zi, XP pentru reclame și (mai târziu) recenzii.
+- XP-ul stă doar pe telefon.
+- Reguli în `domain/Xp.kt`: vizită zilnică 5, minut în aplicație 1 (max 10/zi), local deschis 2 (max 5 diferite/zi), favorit nou 5 (o dată pe local), roata 3 (o dată/zi), reclamă 25 (max 4/zi). Recenzia (mai târziu): propus 20, o dată pe local.
+- 10 ranguri: La Dietă 0, Ciugulitor 150, Pofticios 400, Mâncăcios 800, Gurmand 1500, Devorator 2500, Maestru al Lipiei 4000, Pașa Shaormei 6000, Vizir al Kebabului 9000, Sultan 13000. Punctele vechi rămân.
+- Profil: „Încă X XP până la ...” și lista „Cum câștigi XP”.
+- Starea: FĂCUT în cod (10.12), testat pe emulator, nepublicat.
+
+### 6. Reclamă cu recompensă („Ajută-mă gratuit”)
+- Doar la cererea userului, din Suport. Niciodată reclame puse în fața userului.
+- AdMob Rewarded + fereastra de consimțământ GDPR (UMP). Userul primește XP, cu limită pe zi.
+- În cod: ID-uri de test până când utilizatorul are cont AdMob. ID-urile reale vin din `local.properties`.
+- Pași pentru utilizator: cont AdMob, aplicație și unitate „Rewarded”, `app-ads.txt` pe un site, mesaj GDPR în AdMob, „Conține reclame” și Data safety în Play Console, statut de trader.
+- Cod: `utils/RewardedAds.kt`, butonul din `SupportScreen.kt`. În debug merge cu reclame de test (verificat: fereastra GDPR, reclama, +25 XP). În release butonul apare doar dacă `ADMOB_REWARDED_ID` e în `local.properties` (plus `ADMOB_APP_ID`). Aplicația release crește de la 2,9 la 4,6 MB.
+- Starea: FĂCUT în cod, AȘTEAPTĂ contul AdMob al utilizatorului.
+
+### 7. Roata, FAQ, raportare
+- Roata: când orașul ales nu e orașul în care e userul, alege din tot orașul, nu doar din cele mai apropiate 20.
+- FAQ actualizat cu informații utile.
+- Buton „Raportează o greșeală” la fiecare local (email completat cu localul și orașul) și „Lipsește o shaormerie?” în Suport.
+- Starea: FĂCUT în cod (10.12), testat pe emulator, nepublicat. Când apare ecranul de detalii (4a), butonul de raportare se mută acolo.
+
+### Extra
+- Numele lungi pe cardurile din categorii lungeau cardul: cardul „populare” are acum lățime fixă, în grile umple celula (`PopularList.kt`).
+- Starea: FĂCUT (10.12), testat pe emulator.
+
+## Jurnal
+- 10.12.2026: analiza celor 7 puncte, plan scris. Făcute în cod 3, 5, 6, 7 și cardurile; 46 teste unitare trec, build debug și release trec, verificat pe emulator. Nimic publicat, nimic comis.
+- Urmează: versiunea nouă (versionCode 6) după contul AdMob sau fără reclame; textul pentru Play se arată utilizatorului înainte. Apoi 4a (ecran detalii).

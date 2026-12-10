@@ -34,6 +34,33 @@ class UserManager(private val context: Context) {
         return sharedPreferences.getInt("user_points", 0)
     }
 
+    // ---------- XP: ce s-a câștigat azi și localurile care au dat deja XP la favorite ----------
+
+    private val gson = com.google.gson.Gson()
+
+    fun getXpDay(): com.denis.shaormafinder.domain.Xp.Day =
+        runCatching {
+            gson.fromJson(sharedPreferences.getString("xp_day", null), com.denis.shaormafinder.domain.XpDayJson::class.java)
+                ?.let { com.denis.shaormafinder.domain.Xp.Day(it.date.orEmpty(), it.counts.orEmpty(), it.ids.orEmpty().toSet()) }
+        }.getOrNull() ?: com.denis.shaormafinder.domain.Xp.Day()
+
+    fun saveXpDay(day: com.denis.shaormafinder.domain.Xp.Day) {
+        sharedPreferences.edit { putString("xp_day", gson.toJson(com.denis.shaormafinder.domain.XpDayJson(day.date, day.counts, day.ids.toList()))) }
+    }
+
+    /** La prima pornire cu XP-ul nou, favoritele existente sunt considerate deja răsplătite. */
+    fun getFavoritedForXp(currentFavorites: Set<String>): Set<String> {
+        if (!sharedPreferences.contains("xp_favorited")) {
+            sharedPreferences.edit { putStringSet("xp_favorited", currentFavorites) }
+        }
+        return sharedPreferences.getStringSet("xp_favorited", emptySet()).orEmpty().toSet()
+    }
+
+    fun addFavoritedForXp(key: String, currentFavorites: Set<String>) {
+        val set = getFavoritedForXp(currentFavorites) + key
+        sharedPreferences.edit { putStringSet("xp_favorited", set) }
+    }
+
     fun saveImagePath(path: String) {
         sharedPreferences.edit { putString("user_image_path", path) }
     }

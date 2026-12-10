@@ -39,6 +39,11 @@ android {
         }
 
         manifestPlaceholders["MAPS_API_KEY"] = apiKey
+
+        // AdMob: ID-urile reale vin din local.properties (ADMOB_APP_ID, ADMOB_REWARDED_ID).
+        // Fără ele se folosesc ID-urile de test ale Google (reclame de test, fără bani).
+        manifestPlaceholders["ADMOB_APP_ID"] =
+            localProps.getProperty("ADMOB_APP_ID")?.takeIf { it.isNotBlank() } ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     bundle {
@@ -67,6 +72,8 @@ android {
             // R8: micșorează aplicația (era 54 MB la descărcare) și o face mai rapidă.
             isMinifyEnabled = true
             isShrinkResources = true
+            // Fără ID real, butonul de reclamă nu apare în versiunea publicată.
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"" + (localProps.getProperty("ADMOB_REWARDED_ID") ?: "") + "\"")
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -81,6 +88,8 @@ android {
         debug {
             isMinifyEnabled = false
             isShrinkResources = false
+            // Mereu reclame de test în debug (Google interzice click-uri pe reclamele reale proprii).
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
         }
     }
 
@@ -163,6 +172,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("com.google.android.play:app-update-ktx:2.1.0")
     implementation("com.google.android.play:review-ktx:2.0.2")
+    // Reclame cu recompensă, doar la cererea utilizatorului (butonul "Ajută-mă gratuit" din Suport).
+    implementation("com.google.android.gms:play-services-ads:24.4.0")
+    // Fereastra de consimțământ GDPR cerută de Google pentru reclame în UE.
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
 
     val room_version = "2.7.2"
     implementation("androidx.room:room-runtime:$room_version")

@@ -81,10 +81,16 @@ class CitiesTest {
     }
 
     @Test
-    fun nearMeFarFromEverythingOrNoPermissionDownloadsAll() {
-        // Suceava: la peste 100 km de ambele
-        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.NearMe, index, 47.65, 26.25, true))
-        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.NearMe, index, null, null, false))
+    fun nearMeFarFromEverythingDownloadsOnlyTheNearestCity() {
+        // Suceava: la peste 100 km de ambele, Iași e mai aproape
+        assertEquals(listOf("iasi"), Cities.slugsToLoad(Selection.NearMe, index, 47.65, 26.25, true))
+        assertNull(Cities.cityOfUser(index, 47.65, 26.25))
+        assertEquals(iasi, Cities.cityOfUser(index, 47.175, 27.57))
+    }
+
+    @Test
+    fun noPermissionDownloadsNothingUntilACityIsChosen() {
+        assertEquals(emptyList<String>(), Cities.slugsToLoad(Selection.NearMe, index, null, null, false))
     }
 
     @Test
@@ -96,8 +102,8 @@ class CitiesTest {
     fun specificAndAll() {
         assertEquals(listOf("iasi"), Cities.slugsToLoad(Selection.Specific("iași"), index, null, null, true))
         assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.All, index, 47.17, 27.57, true))
-        // Oraș salvat care nu mai există în listă -> toate
-        assertEquals(listOf("bucuresti", "iasi"), Cities.slugsToLoad(Selection.Specific("Atlantis"), index, null, null, true))
+        // Oraș salvat care nu mai există în listă -> nimic (aplicația revine la "Lângă mine")
+        assertEquals(emptyList<String>(), Cities.slugsToLoad(Selection.Specific("Atlantis"), index, null, null, true))
     }
 
     @Test

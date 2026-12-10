@@ -175,7 +175,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel) {
     }
 
     val navigateToMap: (StoreModel) -> Unit = { store ->
-        dashboardViewModel.onStoreOpenedOnMap()
+        dashboardViewModel.onStoreOpenedOnMap(store)
         backStack.add(
             Screen.Map(
                 storeFirebaseKey = store.firebaseKey,

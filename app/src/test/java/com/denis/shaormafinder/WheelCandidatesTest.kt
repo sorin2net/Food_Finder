@@ -38,4 +38,12 @@ class WheelCandidatesTest {
         val stores = listOf(store("a", 100f, open = false), store("b", 200f, open = false))
         assertEquals(2, WheelCandidates.pick(stores, isOpen).size)
     }
+
+    @Test
+    fun otherCityIgnoresDistance() {
+        // Utilizatorul e în Iași și alege Cluj: toate localurile deschise din Cluj, nu doar cele mai apropiate 20.
+        val stores = (1..30).map { store("cluj$it", 300_000f + it) } + store("inchis", 300_000f, open = false)
+        assertEquals(30, WheelCandidates.pick(stores, isOpen, useDistance = false).size)
+        assertEquals(20, WheelCandidates.pick(stores, isOpen).size)
+    }
 }

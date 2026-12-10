@@ -34,7 +34,7 @@ class StoreRepository(
         private const val CACHE_KEY_CITIES = "cities_index"
         private const val CACHE_PREFIX_CITY = "stores_city_"
         private const val PREF_CITY_INDEX = "city_index"
-        private const val CACHE_VALIDITY_HOURS = 6L
+        private const val CACHE_VALIDITY_HOURS = 12L
         private const val CITY_RETRY_MS = 60_000L
         private const val NODE_CITIES = "Cities"
         private const val NODE_STORES_BY_CITY = "StoresByCity"
@@ -58,7 +58,7 @@ class StoreRepository(
     fun cachedCityIndex(): List<Cities.CityInfo> = Cities.decodeIndex(prefs.getString(PREF_CITY_INDEX, null))
 
     /**
-     * Lista de orașe ("Cities"), descărcată cel mult o dată la 6 ore (are câteva sute de bytes).
+     * Lista de orașe ("Cities"), descărcată cel mult o dată la 12 ore (are câteva sute de bytes).
      * Dacă nodul nu există sau nu poate fi citit, rămâne lista salvată; o listă goală
      * înseamnă că aplicația folosește nodul vechi "Stores".
      */
@@ -78,7 +78,7 @@ class StoreRepository(
     }
 
     /**
-     * Descarcă doar orașele cerute și doar dacă datele lor au peste 6 ore.
+     * Descarcă doar orașele cerute și doar dacă datele lor au peste 12 ore.
      * La final șterge de pe telefon orașele care nu mai există în listă (și datele din nodul vechi).
      * Întoarce true dacă s-au descărcat date noi.
      */

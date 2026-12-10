@@ -44,12 +44,15 @@ fun ItemsPopular(
     item: StoreModel,
     isFavorite: Boolean,
     onFavoriteClick: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    /** true în grilele cu 2 coloane: cardul umple celula. Altfel are lățime fixă (lista orizontală). */
+    fillCell: Boolean = false
 ) {
     Column(
         modifier = Modifier
             .padding(vertical = 8.dp)
-            .wrapContentSize()
+            // Lățime fixă (poza + margini): un nume lung se taie cu "...", nu mai lărgește cardul.
+            .then(if (fillCell) Modifier.fillMaxWidth() else Modifier.width(151.dp))
             .background(
                 colorResource(R.color.black3),
                 shape = RoundedCornerShape(10.dp)
@@ -58,7 +61,7 @@ fun ItemsPopular(
             .clickable { onClick() }
     ) {
 
-        Box(modifier = Modifier.size(135.dp, 90.dp)) {
+        Box(modifier = if (fillCell) Modifier.fillMaxWidth().aspectRatio(1.5f) else Modifier.size(135.dp, 90.dp)) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(item.ImagePath)

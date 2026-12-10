@@ -86,17 +86,23 @@ object Cities {
         return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
     }
 
-    /** Orașul cu centrul cel mai apropiat de utilizator, dacă e la cel mult 50 km. */
+    /** Orașul cu centrul cel mai apropiat de utilizator, oricât de departe ar fi. */
     fun nearestCityInfo(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? =
         cities.minByOrNull { distanceMeters(lat, lng, it.latitude, it.longitude) }
+
+    /** Orașul în care se află utilizatorul: cel mai apropiat, dacă e la cel mult 50 km. */
+    fun cityOfUser(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? =
+        nearestCityInfo(cities, lat, lng)
             ?.takeIf { distanceMeters(lat, lng, it.latitude, it.longitude) <= NEAR_ME_MAX_DISTANCE_METERS }
 
     fun findByName(cities: List<CityInfo>, name: String): CityInfo? =
         cities.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     /**
-     * Ce orașe trebuie descărcate pentru alegerea curentă.
+     * Ce orașe trebuie descărcate pentru alegerea curentă (cât mai puține, ca să economisim descărcările).
      * null = încă nu știm ("Lângă mine" cu locația permisă, dar fără poziție deocamdată).
+     * Listă goală = nu descărcăm nimic până nu alege utilizatorul un oraș.
+     * "Lângă mine" departe de toate orașele = cel mai apropiat oraș, nu toate.
      */
     fun slugsToLoad(
         selection: Selection,
@@ -108,12 +114,12 @@ object Cities {
         val all = cities.map { it.slug }
         return when (selection) {
             Selection.All -> all
-            is Selection.Specific -> findByName(cities, selection.name)?.let { listOf(it.slug) } ?: all
+            is Selection.Specific -> findByName(cities, selection.name)?.let { listOf(it.slug) } ?: emptyList()
             Selection.NearMe -> when {
                 userLat != null && userLng != null ->
-                    nearestCityInfo(cities, userLat, userLng)?.let { listOf(it.slug) } ?: all
+                    nearestCityInfo(cities, userLat, userLng)?.let { listOf(it.slug) } ?: emptyList()
                 hasLocationPermission -> null
-                else -> all
+                else -> emptyList()
             }
         }
     }

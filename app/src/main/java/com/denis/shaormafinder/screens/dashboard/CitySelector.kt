@@ -53,14 +53,15 @@ fun CitySelector(
     activeCity: String?,
     cities: List<Pair<String, Int>>,
     onSelect: (Cities.Selection) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    needsChoice: Boolean = false
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val gold = colorResource(R.color.gold)
 
     val label = when (selection) {
-        Cities.Selection.NearMe -> "Lângă mine · " + (activeCity ?: "toate orașele")
+        Cities.Selection.NearMe -> if (needsChoice) "Alege orașul tău" else "Lângă mine · " + (activeCity ?: "se caută...")
         Cities.Selection.All -> "Toate orașele"
         is Cities.Selection.Specific -> selection.name
     }
@@ -69,7 +70,7 @@ fun CitySelector(
         modifier = modifier
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(colorResource(R.color.black3))
+            .background(if (needsChoice) gold.copy(alpha = 0.25f) else colorResource(R.color.black3))
             .clickable { showDialog = true }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

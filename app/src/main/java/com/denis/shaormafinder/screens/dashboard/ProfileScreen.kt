@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material3.*
@@ -194,6 +196,13 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                         color = colorResource(R.color.gold),
                         trackColor = Color.DarkGray
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = viewModel.nextRankText() ?: "Ai ajuns la rangul maxim!",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                    XpHowTo()
                 }
             }
 
@@ -403,4 +412,42 @@ fun rememberConnectivityState(): State<Boolean> {
     }
 
     return isOnline
+}
+/** "Cum câștigi XP": lista surselor și rangurile, ascunsă până o deschide utilizatorul. */
+@Composable
+private fun XpHowTo() {
+    var open by remember { mutableStateOf(false) }
+    val gold = colorResource(R.color.gold)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { open = !open }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Cum câștigi XP", color = gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = null,
+            tint = gold
+        )
+    }
+    if (open) {
+        com.denis.shaormafinder.domain.Xp.Source.entries.forEach { source ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text("+${source.points} XP", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(62.dp))
+                Text(source.label, color = Color.White, fontSize = 13.sp)
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("Ranguri", color = gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        com.denis.shaormafinder.domain.Xp.ranks.forEach { rank ->
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text("${rank.minPoints} XP", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.width(62.dp))
+                Text(rank.name, color = Color.White, fontSize = 13.sp)
+            }
+        }
+    }
 }

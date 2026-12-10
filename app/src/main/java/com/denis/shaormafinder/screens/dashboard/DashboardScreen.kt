@@ -87,6 +87,7 @@ fun DashboardScreen(
                                 activeCity = viewModel.activeCity,
                                 cities = viewModel.availableCities,
                                 onSelect = { viewModel.selectCity(it) },
+                                needsChoice = viewModel.needsCityChoice,
                                 modifier = Modifier.padding(top = 20.dp)
                             )
                         }
@@ -94,7 +95,7 @@ fun DashboardScreen(
                         item { Banner(banners, showBannerLoading,onBannerClick = onBannerClick) }
                     }
                 }
-                "Suport" -> SupportScreen()
+                "Suport" -> SupportScreen(viewModel = viewModel)
                 "Favorite" -> {
                     WishlistScreen(
                         favoriteStores = viewModel.favoriteStores,

@@ -46,8 +46,9 @@ fun RandomRecommenderScreen(
 ) {
     var isSpinning by remember { mutableStateOf(false) }
     // Doar localuri deschise și apropiate (vezi WheelCandidates).
-    val candidates = remember(allStores, viewModel.lastCalculationTimestamp) {
-        WheelCandidates.pick(allStores.toList())
+    val useDistance = viewModel.wheelUsesDistance
+    val candidates = remember(allStores, viewModel.lastCalculationTimestamp, useDistance) {
+        WheelCandidates.pick(allStores.toList(), useDistance = useDistance)
     }
     var currentDisplayStore by remember { mutableStateOf<StoreModel?>(null) }
     var finalStore by remember { mutableStateOf<StoreModel?>(null) }
@@ -172,7 +173,7 @@ fun RandomRecommenderScreen(
             Button(
                 onClick = {
                     if (!isSpinning && candidates.isNotEmpty()) {
-                        viewModel.addPoints(10)
+                        viewModel.onWheelSpun()
                         isSpinning = true
                         finalStore = null
 
@@ -242,7 +243,7 @@ fun RandomRecommenderScreen(
                     candidates.isEmpty() -> "Nu există restaurante disponibile"
                     isSpinning -> "Se caută..."
                     finalStore != null -> "Apasă pe card pentru a vedea pe hartă"
-                    else -> if (viewModel.currentUserLocation != null) "Alegem dintre ${candidates.size} localuri deschise din apropiere"
+                    else -> if (useDistance && viewModel.currentUserLocation != null) "Alegem dintre ${candidates.size} localuri deschise din apropiere"
                     else "Alegem dintre ${candidates.size} localuri deschise"
                 },
                 fontSize = 14.sp,

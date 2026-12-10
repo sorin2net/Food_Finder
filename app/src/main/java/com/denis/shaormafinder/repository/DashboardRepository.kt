@@ -126,7 +126,7 @@ class DashboardRepository(
 
     /**
      * Categoriile, bannerele și subcategoriile se schimbă rar: le descărcăm doar împreună cu
-     * localurile (o dată la 6 ore) sau dacă lipsesc de pe telefon (ex: prima pornire eșuată).
+     * localurile (o dată la 12 ore) sau dacă lipsesc de pe telefon (ex: prima pornire eșuată).
      */
     suspend fun refreshMetadata(force: Boolean) {
         if (force || !hasCachedCategories()) refreshCategories()
