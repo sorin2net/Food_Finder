@@ -33,3 +33,4 @@ app/release/
 .idea/workspace.xml
 .idea/other.xml
 .idea/studiobot.xml
+hosting/.firebase/

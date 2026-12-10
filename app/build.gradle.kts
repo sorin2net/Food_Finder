@@ -90,6 +90,7 @@ android {
             isShrinkResources = false
             // Mereu reclame de test în debug (Google interzice click-uri pe reclamele reale proprii).
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+            manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-3940256099942544~3347511713"
         }
     }
 

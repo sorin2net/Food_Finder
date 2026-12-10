@@ -20,7 +20,7 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 ### 1. Nodul vechi `Stores` (doar Iași)
 - Îl folosesc doar userii cu v1.1.0. v1.2.0 citește `Cities` și `StoresByCity`.
 - Utilizatorul spune (10.12) că lumea a dat update. Ștergerea nodului din Firebase se face doar cu acordul lui explicit.
-- Starea: NEÎNCEPUT.
+- Starea: FĂCUT (10.12). Nodul `/Stores` (72 localuri Iași) a fost șters din consolă după backup în `locatii/backup-firebase/inainte-stergere-Stores/`. Versiunile 1.0.1 și 1.1.0 păstrează datele din cache, fără erori. Codul de rezervă care citește `Stores` (StoreRepository) se poate scoate la o versiune viitoare.
 
 ### 2. Căutare la alegerea orașului
 - Există deja în v1.2.0 (bara apare când sunt peste 6 orașe).
@@ -55,7 +55,12 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - În cod: ID-uri de test până când utilizatorul are cont AdMob. ID-urile reale vin din `local.properties`.
 - Pași pentru utilizator: cont AdMob, aplicație și unitate „Rewarded”, `app-ads.txt` pe un site, mesaj GDPR în AdMob, „Conține reclame” și Data safety în Play Console, statut de trader.
 - Cod: `utils/RewardedAds.kt`, butonul din `SupportScreen.kt`. În debug merge cu reclame de test (verificat: fereastra GDPR, reclama, +25 XP). În release butonul apare doar dacă `ADMOB_REWARDED_ID` e în `local.properties` (plus `ADMOB_APP_ID`). Aplicația release crește de la 2,9 la 4,6 MB.
-- Starea: FĂCUT în cod, AȘTEAPTĂ contul AdMob al utilizatorului.
+- 10.12: cont AdMob pe contul de Play. App ID `ca-app-pub-2953739211822041~9137055072`, unitate Rewarded „Ajuta-ma gratuit” `ca-app-pub-2953739211822041/7741754919` (25 XP). Mesaj GDPR publicat. ID-urile sunt în `local.properties`; debug rămâne pe ID-urile de test. Release verificat cu ID-urile reale.
+- Rămâne: `app-ads.txt` publicat pe Firebase Hosting (folderul `hosting/`, comenzile le dă utilizatorul), site-ul `https://shaorma-finder.web.app` trecut în Play Console, „Conține reclame” și Data safety, apoi verificarea aplicației în AdMob.
+- 10.12 (după-amiază): `app-ads.txt` online pe `https://shaorma-finder.web.app`, site trecut în Play Console (publicat). În App content: „Conține reclame”, Advertising ID cu scop Advertising, Data safety cu Device IDs pentru Advertising și Fraud prevention. Salvate, NETRIMISE la review: se trimit odată cu versiunea 1.3.0. Play Console e pe contul denisdumitriu95, AdMob pe dumitriudenisgabriel.
+- Rămâne: AdMob să citească `app-ads.txt` (Check for updates din nou, poate dura până la o zi), apoi aprobarea aplicației în AdMob.
+- Tot în App content: declarația „Location permissions” (termen 28.01.2027) și „App-level trader status”.
+- Starea: aproape gata.
 
 ### 7. Roata, FAQ, raportare
 - Roata: când orașul ales nu e orașul în care e userul, alege din tot orașul, nu doar din cele mai apropiate 20.
