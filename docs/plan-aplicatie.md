@@ -75,3 +75,5 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 ## Jurnal
 - 10.12.2026: analiza celor 7 puncte, plan scris. Făcute în cod 3, 5, 6, 7 și cardurile; 46 teste unitare trec, build debug și release trec, verificat pe emulator. Nimic publicat, nimic comis.
 - Urmează: versiunea nouă (versionCode 6) după contul AdMob sau fără reclame; textul pentru Play se arată utilizatorului înainte. Apoi 4a (ecran detalii).
+
+- 10.12.2026 (seara): contul AdSense vechi (denisdumitriu95, pub-5084351633126275, 0 €) nu se poate închide: Google cere identitate verificată, care apare abia la pragul de plată. Rămâne deschis; dacă AdMob reclamă cont duplicat, se scrie la suportul AdSense. Versiunea 1.3.0 (versionCode 6): teste 46/46, AAB semnat, release testat pe emulator (reclamă: no fill, normal pentru unitate nouă, fără fereastră GDPR încă). Textul Play în `docs/play-1.3.0.md`, așteaptă confirmarea.
