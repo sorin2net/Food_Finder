@@ -1,5 +1,10 @@
 package com.denis.shaormafinder.screens.dashboard
 
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.Context
@@ -224,6 +229,9 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
 
             Spacer(modifier = Modifier.height(16.dp))
             AccountCard(viewModel)
+
+            Spacer(modifier = Modifier.height(16.dp))
+            LeaderboardCard(viewModel)
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -632,5 +640,155 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                 TextButton(onClick = { confirmDelete = false }) { Text("Anulează", color = Color.White) }
             }
         )
+    }
+}
+
+/** Clasamentul după XP: „Orașul meu” (implicit) și „Toată țara”. Se citește doar când e afișat. */
+@Composable
+private fun LeaderboardCard(viewModel: DashboardViewModel) {
+    val gold = colorResource(R.color.gold)
+    val me by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
+    val city = viewModel.activeCity
+    var countryWide by rememberSaveable { mutableStateOf(city == null) }
+    var entries by remember { mutableStateOf<List<com.denis.shaormafinder.domain.LeaderEntry>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    val scope = if (countryWide || city == null) null else city
+
+    LaunchedEffect(scope, me?.uid, reload) {
+        entries = null
+        failed = false
+        val result = com.denis.shaormafinder.auth.LeaderboardRepository.load(scope)
+        if (result == null) failed = true else entries = result
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = colorResource(R.color.black3)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Clasament", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LeaderTab(if (city != null) "Orașul meu" else "Orașul meu", selected = !countryWide && city != null, enabled = city != null) {
+                    countryWide = false; expanded = false
+                }
+                LeaderTab("Toată țara", selected = countryWide || city == null, enabled = true) {
+                    countryWide = true; expanded = false
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val list = entries
+            when {
+                failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    Text("Nu am putut încărca clasamentul.", color = Color.Gray, fontSize = 13.sp)
+                    TextButton(onClick = { reload++ }) { Text("Reîncearcă", color = gold) }
+                }
+                list == null -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = gold, modifier = Modifier.size(28.dp))
+                }
+                list.isEmpty() -> Text(
+                    if (scope != null) "Încă nu e nimeni din ${scope} în clasament. Fii primul!" else "Încă nu e nimeni în clasament. Fii primul!",
+                    color = Color.Gray, fontSize = 13.sp
+                )
+                else -> {
+                    val shown = if (expanded) list else list.take(10)
+                    shown.forEachIndexed { index, entry ->
+                        LeaderRow(
+                            position = index + 1,
+                            entry = entry,
+                            isMe = entry.uid == me?.uid,
+                            rank = com.denis.shaormafinder.domain.Leaderboard.visibleRank(entry.xp, viewModel.userPoints.value)
+                        )
+                    }
+                    if (list.size > 10) {
+                        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (expanded) "Arată mai puțin" else "Vezi toți (${list.size})", color = gold)
+                        }
+                    }
+                }
+            }
+
+            val hint = when {
+                me == null -> "Conectează-te ca să apari în clasament."
+                list != null && list.isNotEmpty() && com.denis.shaormafinder.domain.Leaderboard.positionOf(me?.uid, list) == null ->
+                    "Nu ești încă în primii ${com.denis.shaormafinder.domain.Leaderboard.SIZE}. Mai adună XP!"
+                else -> null
+            }
+            if (hint != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(hint, color = Color.Gray, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderTab(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val gold = colorResource(R.color.gold)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) gold else colorResource(R.color.black2))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            color = when { selected -> Color.Black; enabled -> gold; else -> Color.Gray },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun LeaderRow(position: Int, entry: com.denis.shaormafinder.domain.LeaderEntry, isMe: Boolean, rank: String) {
+    val gold = colorResource(R.color.gold)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isMe) gold.copy(alpha = 0.15f) else Color.Transparent)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "$position",
+            color = if (position <= 3) gold else Color.Gray,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(28.dp)
+        )
+        Box(
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.Gray),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            if (!entry.photoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = entry.photoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(
+                if (isMe) "${entry.name} (tu)" else entry.name,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = if (isMe) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(rank, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
+        }
+        Text("${entry.xp} XP", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

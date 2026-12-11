@@ -209,6 +209,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         award(com.denis.shaormafinder.domain.Xp.Source.DAILY_VISIT)
         // Cu cont: la pornire aducem XP-ul din cont (dacă e mai mare) și trimitem profilul.
         syncCloudProfile(force = true)
+        // XP-ul câștigat fără internet pleacă online imediat ce revine rețeaua.
+        viewModelScope.launch {
+            com.denis.shaormafinder.utils.NetworkReconnects.count(getApplication()).collect { n ->
+                if (n > 0) syncCloudProfile(force = true)
+            }
+        }
 
         viewModelScope.launch {
             checkLocalCache()
