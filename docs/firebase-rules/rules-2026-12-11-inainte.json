@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "Banners": {
+      ".read": "auth != null || true",
+      ".write": false
+    },
+    "Category": {
+      ".read": "auth != null || true",
+      ".write": false
+    },
+    "SubCategory": {
+      ".read": "auth != null || true",
+      ".write": false,
+      ".indexOn": ["CategoryId"]
+    },
+    "Stores": {
+      ".read": "auth != null || true",
+      ".write": false,
+      ".indexOn": ["CategoryId", "IsPopular"]
+    },
+    "Cities": {".read": "auth != null || true", ".write": false},
+    "StoresByCity": {".read": "auth != null || true", ".write": false},
+    "$other": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

@@ -207,6 +207,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         loadUserData()
         loadFavorites()
         award(com.denis.shaormafinder.domain.Xp.Source.DAILY_VISIT)
+        // Cu cont: la pornire aducem XP-ul din cont (dacă e mai mare) și trimitem profilul.
+        syncCloudProfile(force = true)
 
         viewModelScope.launch {
             checkLocalCache()
@@ -239,6 +241,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         if (amount <= 0) return
         userPoints.value += amount
         userManager.savePoints(userPoints.value)
+        syncCloudProfile()
+    }
+
+    /**
+     * Cu cont: XP-ul, numele și orașul merg și online (cel mult o scriere pe minut).
+     * Dacă în cont e mai mult XP decât pe telefon (ex: după reinstalare), îl recuperăm.
+     */
+    fun syncCloudProfile(force: Boolean = false) {
+        viewModelScope.launch {
+            val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, activeCity, force)
+            if (merged != null && merged > userPoints.value) {
+                userPoints.value = merged
+                userManager.savePoints(merged)
+            }
+        }
     }
 
     private fun today(): String =
@@ -601,11 +618,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateUserName(newName: String) {
-        val clean = newName.trim().take(20)
+        val clean = com.denis.shaormafinder.domain.CloudXp.shortName(newName)
         if (clean.isBlank() || clean == userName.value) return
         userName.value = clean
         userManager.saveName(clean)
         Toast.makeText(getApplication(), "Nume actualizat!", Toast.LENGTH_SHORT).show()
+        syncCloudProfile(force = true)
     }
 
     fun updateUserImage(uri: Uri) {

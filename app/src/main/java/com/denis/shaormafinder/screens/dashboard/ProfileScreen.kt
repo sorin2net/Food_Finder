@@ -557,6 +557,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                                     if (viewModel.userName.value == "Utilizatorule" && googleName.isNotEmpty()) {
                                         viewModel.updateUserName(googleName)
                                     }
+                                    viewModel.syncCloudProfile(force = true)
                                     Toast.makeText(context, "Te-ai conectat!", Toast.LENGTH_SHORT).show()
                                 }
                                 is com.denis.shaormafinder.auth.AccountManager.Result.Failed ->

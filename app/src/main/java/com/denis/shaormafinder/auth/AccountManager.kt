@@ -81,6 +81,8 @@ object AccountManager {
      */
     suspend fun deleteAccount(activity: Activity): Boolean {
         val user = auth.currentUser ?: return true
+        // Întâi profilul public (nume, poză, XP), cât încă suntem conectați.
+        if (!CloudProfile.delete()) return false
         return try {
             user.delete().await()
             signOut(activity)
