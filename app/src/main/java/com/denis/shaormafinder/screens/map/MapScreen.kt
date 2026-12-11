@@ -257,31 +257,6 @@ fun MapScreen(
                     })
                 }
             }
-            // Doar pentru localurile reale (nu și pentru varianta temporară fără date).
-            if (store.Address.isNotBlank()) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { com.denis.shaormafinder.utils.Feedback.reportStore(context, store) }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Flag,
-                            contentDescription = null,
-                            tint = Color.Gray,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "  Preț, program sau poză greșită? Raportează",
-                            color = Color.Gray,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -301,7 +276,7 @@ private val deliveryPlatforms = linkedMapOf(
  * Apare doar dacă localul are măcar una dintre aceste informații.
  */
 @Composable
-private fun StoreExtras(store: StoreModel, onOpenLink: (String) -> Unit) {
+internal fun StoreExtras(store: StoreModel, onOpenLink: (String) -> Unit) {
     val gold = colorResource(R.color.gold)
     val neutral = DeliveryPlatform("", colorResource(R.color.black2), gold)
     val chips = buildList {
@@ -351,12 +326,13 @@ private fun StoreExtras(store: StoreModel, onOpenLink: (String) -> Unit) {
 }
 
 @Composable
-private fun StoreActionButton(
+internal fun StoreActionButton(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     enabled: Boolean = true,
+    secondaryColor: Color = colorResource(R.color.black2),
     onClick: () -> Unit
 ) {
     val gold = colorResource(R.color.gold)
@@ -366,9 +342,9 @@ private fun StoreActionButton(
         shape = RoundedCornerShape(10.dp),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 7.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (primary) gold else colorResource(R.color.black2),
+            containerColor = if (primary) gold else secondaryColor,
             contentColor = if (primary) Color.Black else gold,
-            disabledContainerColor = colorResource(R.color.black2),
+            disabledContainerColor = secondaryColor,
             disabledContentColor = Color.Gray
         ),
         modifier = modifier

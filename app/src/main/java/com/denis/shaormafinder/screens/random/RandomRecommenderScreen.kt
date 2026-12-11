@@ -243,7 +243,7 @@ fun RandomRecommenderScreen(
                 text = when {
                     candidates.isEmpty() -> "Nu există restaurante disponibile"
                     isSpinning -> "Se caută..."
-                    finalStore != null -> "Apasă pe card pentru a vedea pe hartă"
+                    finalStore != null -> "Apasă pe card pentru detalii"
                     else -> if (useDistance && viewModel.currentUserLocation != null) "Alegem dintre ${candidates.size} localuri deschise din apropiere"
                     else "Alegem dintre ${candidates.size} localuri deschise"
                 },

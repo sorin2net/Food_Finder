@@ -107,6 +107,42 @@ object OpeningHours {
     fun statusFor(store: StoreModel, now: Calendar = Calendar.getInstance()): Status? =
         statusFor(store, now.get(Calendar.DAY_OF_WEEK), now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE))
 
+    /** Un rând din programul pe săptămână: „Luni - Vineri  10:00 - 22:00”. */
+    data class WeekRow(val label: String, val hours: String, val isToday: Boolean)
+
+    private val dayNames = mapOf(
+        2 to "Luni", 3 to "Marți", 4 to "Miercuri", 5 to "Joi", 6 to "Vineri", 7 to "Sâmbătă", 1 to "Duminică"
+    )
+
+    /**
+     * Programul de luni până duminică, cu zilele la fel grupate (ex: „Luni - Vineri”).
+     * Listă goală dacă localul nu are niciun program.
+     */
+    fun weekRows(store: StoreModel, today: Int = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)): List<WeekRow> {
+        val order = listOf(2, 3, 4, 5, 6, 7, 1)
+        val texts = order.map { day ->
+            val t = hoursForDay(store, day).trim()
+            day to if (isClosedText(t)) "Închis" else t
+        }
+        if (texts.all { it.second.isBlank() }) return emptyList()
+        val rows = mutableListOf<WeekRow>()
+        var i = 0
+        while (i < texts.size) {
+            var j = i
+            while (j + 1 < texts.size && texts[j + 1].second == texts[i].second) j++
+            val first = dayNames.getValue(texts[i].first)
+            val label = when {
+                i == 0 && j == texts.lastIndex -> "Zilnic"
+                i == j -> first
+                else -> "$first - ${dayNames.getValue(texts[j].first)}"
+            }
+            val hasToday = (i..j).any { texts[it].first == today }
+            rows += WeekRow(label, texts[i].second.ifBlank { "Necunoscut" }, hasToday)
+            i = j + 1
+        }
+        return rows
+    }
+
     /** Programul de azi, pentru afișare. */
     fun todayHours(store: StoreModel, now: Calendar = Calendar.getInstance()): String =
         hoursForDay(store, now.get(Calendar.DAY_OF_WEEK))

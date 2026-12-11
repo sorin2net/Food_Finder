@@ -104,3 +104,9 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - În plus: la întoarcerea din „Vezi toate” sau de pe hartă, ecranul categoriei își păstrează filtrele, căutarea și subcategoria (înainte se resetau).
 - Testat pe emulator: filtru pornit + Pui, „Vezi toate” la ambele liste, înapoi; poze fără internet (iconiță), apoi cu internet (se încarcă singure); roata. 55 de teste unitare trec, fără erori în logcat.
 - Rămâne mic: iconițele subcategoriilor (Pui, Vită...) nu au încă iconiță de rezervă când lipsește internetul.
+
+## 4a. Ecran de detalii pentru local: FĂCUT (11.12.2026), intră în 1.4
+- Apăsarea pe un local (liste, „Vezi toate”, favorite, roată, căutare) deschide acum `screens/detail/StoreDetailScreen.kt`, nu direct harta. Pe ecran: poză mare, favorit, stare (deschis/închis), distanță, preț, tip (dine-in, takeaway), butoanele Navighează, Sună, Trimite, livrare (Wolt, Glovo...) și site, etichete (Pui, Vită...), programul pe toată săptămâna cu ziua de azi evidențiată, adresa cu o hartă mică și butonul „Vezi pe hartă”, raportarea.
+- Programul pe săptămână grupează zilele la fel („Luni - Vineri”, „Zilnic”): `OpeningHours.weekRows`, 4 teste în `WeekScheduleTest`.
+- Raportarea s-a mutat de pe hartă pe ecranul de detalii. XP pentru local deschis se dă la deschiderea detaliilor. Reclama din aplicație (dacă e pornită) poate apărea la ieșirea de pe ecranul de detalii, nu la ieșirea de pe hartă.
+- Testat pe emulator: deschidere din listă și din favorite, favorit pornit și oprit, harta mare, înapoi hartă, detalii, listă. 59 de teste unitare trec, fără erori în logcat.

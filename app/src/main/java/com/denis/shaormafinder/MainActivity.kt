@@ -150,6 +150,14 @@ sealed class Screen : Parcelable {
     ) : Screen()
 
     @Parcelize
+    data class Detail(
+        val storeFirebaseKey: String,
+        val storeTitle: String,
+        val latitude: Double,
+        val longitude: Double
+    ) : Screen()
+
+    @Parcelize
     object RandomRecommender : Screen()
 }
 
@@ -187,7 +195,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
             val left = backStack.removeAt(index)
             stateHolder.removeState(keyFor(index, left))
             // Ieșirea de pe un local e o pauză naturală: singurul loc unde poate apărea o reclamă.
-            if (left is Screen.Map) onLeftStore()
+            if (left is Screen.Detail) onLeftStore()
         }
     }
 
@@ -195,8 +203,20 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
         popBackStack()
     }
 
-    val navigateToMap: (StoreModel) -> Unit = { store ->
+    // Apăsarea pe un local deschide ecranul lui de detalii; harta mare se deschide de acolo.
+    val navigateToStore: (StoreModel) -> Unit = { store ->
         dashboardViewModel.onStoreOpenedOnMap(store)
+        backStack.add(
+            Screen.Detail(
+                storeFirebaseKey = store.firebaseKey,
+                storeTitle = store.Title,
+                latitude = store.Latitude,
+                longitude = store.Longitude
+            )
+        )
+    }
+
+    val openMapFor: (StoreModel) -> Unit = { store ->
         backStack.add(
             Screen.Map(
                 storeFirebaseKey = store.firebaseKey,
@@ -214,7 +234,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 onCategoryClick = { id, title ->
                     backStack.add(Screen.Results(id, title))
                 },
-                onStoreClick = navigateToMap,
+                onStoreClick = navigateToStore,
                 onBannerClick = {
                     backStack.add(Screen.RandomRecommender)
                 },
@@ -227,7 +247,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 allStores = dashboardViewModel.cityStores,
                 viewModel = dashboardViewModel,
                 onBackClick = { popBackStack() },
-                onStoreClick = navigateToMap
+                onStoreClick = navigateToStore
             )
         }
 
@@ -237,7 +257,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 id = screen.id,
                 title = screen.title,
                 onBackClick = { popBackStack() },
-                onStoreClick = navigateToMap,
+                onStoreClick = navigateToStore,
                 onSeeAllClick = { mode, sort, filter ->
                     backStack.add(Screen.ViewAll(screen.id, mode, sort, filter))
                 },
@@ -269,7 +289,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 categoryId = screen.id,
                 mode = screen.mode,
                 onBackClick = { popBackStack() },
-                onStoreClick = navigateToMap,
+                onStoreClick = navigateToStore,
                 isStoreFavorite = { store -> dashboardViewModel.isFavorite(store) },
                 onFavoriteToggle = { store -> dashboardViewModel.toggleFavorite(store) },
                 preLoadedList = liveFilteredList,
@@ -278,6 +298,32 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 isDataLoaded = dashboardViewModel.isDataLoaded.value,
                 sort = sort
             )
+        }
+
+        is Screen.Detail -> {
+            val liveStore = dashboardViewModel.liveAllStores
+                .firstOrNull { it.firebaseKey == screen.storeFirebaseKey }
+            if (liveStore != null) {
+                com.denis.shaormafinder.screens.detail.StoreDetailScreen(
+                    store = liveStore,
+                    isFavorite = dashboardViewModel.isFavorite(liveStore),
+                    onFavoriteClick = { dashboardViewModel.toggleFavorite(liveStore) },
+                    onOpenMap = { openMapFor(liveStore) },
+                    onBackClick = { popBackStack() }
+                )
+            } else {
+                // Datele încă nu s-au încărcat (ex: după repornirea aplicației): arătăm măcar harta.
+                MapScreen(
+                    store = StoreModel(
+                        firebaseKey = screen.storeFirebaseKey,
+                        Title = screen.storeTitle,
+                        Latitude = screen.latitude,
+                        Longitude = screen.longitude
+                    ),
+                    currentUserLocation = dashboardViewModel.currentUserLocation,
+                    onBackClick = { popBackStack() }
+                )
+            }
         }
 
         is Screen.Map -> {
