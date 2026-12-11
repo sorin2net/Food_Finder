@@ -97,3 +97,10 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Capturi noi pentru Play (7, 1080x1920, cu titlu auriu deasupra), în `docs/play-capturi/`. Înlocuiesc cele 7 vechi (371x780). Făcute pe emulator la ora 19:00, ca să apară localuri deschise.
 - Declarații trimise odată cu versiunea: reclame, Data safety (Device IDs), Advertising ID, statut de comerciant (da, se aplică), permisiuni de locație (Search nearby, cu explicația de ce trebuie locația precisă).
 - Observație de reparat mai târziu: unele localuri nu au poză (Kiwan's în lista „populare”, Mado) și apare un dreptunghi gri; „Vezi toate” nu păstrează filtrul „Deschise acum”.
+
+## Cele două bug-uri din 1.3.0: REPARATE (11.12.2026), intră în 1.4
+- Poze lipsă (dreptunghi gri): pozele erau bune pe server (Cloudinary răspunde 200), dar când rețeaua e lentă sau cade, nu exista nimic de arătat și nicio reîncercare. Acum toate pozele de local trec prin `screens/common/RemoteStoreImage.kt`: iconiță de tacâmuri cât se încarcă, două reîncercări automate, iar când revine internetul se cer din nou singure (`utils/NetworkReconnects.kt`). Folosit în Populare, În apropiere, „Vezi toate” și roată.
+- „Vezi toate” ignora filtrele: acum primește aceleași filtre ca ecranul categoriei (Deschise acum, subcategorie, căutare), prin `domain/StoreFilter.kt` (5 teste în `StoreFilterTest`). Titlul arată „Deschise acum” când filtrul e pornit.
+- În plus: la întoarcerea din „Vezi toate” sau de pe hartă, ecranul categoriei își păstrează filtrele, căutarea și subcategoria (înainte se resetau).
+- Testat pe emulator: filtru pornit + Pui, „Vezi toate” la ambele liste, înapoi; poze fără internet (iconiță), apoi cu internet (se încarcă singure); roata. 55 de teste unitare trec, fără erori în logcat.
+- Rămâne mic: iconițele subcategoriilor (Pui, Vită...) nu au încă iconiță de rezervă când lipsește internetul.

@@ -1,5 +1,6 @@
 package com.denis.shaormafinder.screens.random
 
+import com.denis.shaormafinder.screens.common.RemoteStoreImage
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -268,15 +269,13 @@ private fun StoreDisplayCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        AsyncImage(
-            model = store.ImagePath,
+        RemoteStoreImage(
+            url = store.ImagePath,
             contentDescription = store.Title,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(250.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(colorResource(R.color.grey)),
-            contentScale = ContentScale.Crop
         )
 
         Spacer(modifier = Modifier.height(12.dp))

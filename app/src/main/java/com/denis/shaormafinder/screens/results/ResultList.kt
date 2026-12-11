@@ -26,6 +26,7 @@ import com.denis.shaormafinder.data.AppDatabase
 import com.denis.shaormafinder.domain.OpeningHours
 import com.denis.shaormafinder.domain.StoreModel
 import com.denis.shaormafinder.domain.StoreSort
+import com.denis.shaormafinder.domain.StoreFilter
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,7 +52,7 @@ fun ResultList(
     title: String,
     onBackClick: () -> Unit,
     onStoreClick: (StoreModel) -> Unit,
-    onSeeAllClick: (mode: String, sort: String) -> Unit,
+    onSeeAllClick: (mode: String, sort: String, filter: StoreFilter) -> Unit,
     isStoreFavorite: (StoreModel) -> Boolean,
     onFavoriteToggle: (StoreModel) -> Unit,
     allGlobalStores: List<StoreModel> = emptyList(),
@@ -64,27 +65,21 @@ fun ResultList(
         ResultsRepository(database.subCategoryDao())
     }
 
-    var searchTextInput by remember { mutableStateOf("") }
-    var searchText by remember { mutableStateOf("") }
-    var selectedTag by remember { mutableStateOf("") }
+    var searchTextInput by rememberSaveable { mutableStateOf("") }
+    var searchText by rememberSaveable { mutableStateOf("") }
+    var selectedTag by rememberSaveable { mutableStateOf("") }
     var openNowOnly by rememberSaveable { mutableStateOf(false) }
     var sortName by rememberSaveable { mutableStateOf(StoreSort.DISTANCE.name) }
     val sort = StoreSort.fromName(sortName)
     var hasError by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
 
+    val currentFilter = StoreFilter(id, selectedTag, searchText, openNowOnly)
+
     val filteredStores by remember(allGlobalStores, id, selectedTag, searchText, lastUpdateTick, openNowOnly, sortName) {
         derivedStateOf {
-            val query = searchText.normalizedForSearch()
             try {
-                allGlobalStores.filter {
-                    it.CategoryIds.contains(id) &&
-                            it.isValid() &&
-                            (selectedTag.isEmpty() || it.hasTag(selectedTag)) &&
-                            (query.isEmpty() || it.Title.normalizedForSearch().contains(query) ||
-                                    it.Address.normalizedForSearch().contains(query)) &&
-                            (!openNowOnly || OpeningHours.statusFor(it).let { s -> s != null && s != OpeningHours.Status.CLOSED })
-                }.let { sort.sort(it) }
+                StoreFilter(id, selectedTag, searchText, openNowOnly).apply(allGlobalStores, sort)
             } catch (e: Exception) {
                 emptyList()
             }
@@ -225,7 +220,7 @@ fun ResultList(
                                 showPopularLoading = false,
                                 categoryName = title,
                                 onStoreClick = onStoreClick,
-                                onSeeAllClick = { onSeeAllClick("popular", sortName) },
+                                onSeeAllClick = { onSeeAllClick("popular", sortName, currentFilter) },
                                 isStoreFavorite = isStoreFavorite,
                                 onFavoriteToggle = onFavoriteToggle
                             )
@@ -239,7 +234,7 @@ fun ResultList(
                                 showNearestLoading = false,
                                 categoryName = title,
                                 onStoreClick = onStoreClick,
-                                onSeeAllClick = { onSeeAllClick("nearest", sortName) },
+                                onSeeAllClick = { onSeeAllClick("nearest", sortName, currentFilter) },
                                 title = when (sort) {
                                     StoreSort.DISTANCE -> "$title în apropiere"
                                     StoreSort.PRICE -> "$title după preț"

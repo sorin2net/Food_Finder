@@ -1,5 +1,6 @@
 package com.denis.shaormafinder.screens.results
 
+import com.denis.shaormafinder.screens.common.RemoteStoreImage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,19 +102,12 @@ fun StoreDetail(item: StoreModel) {
 
 @Composable
 fun StoreImage(item: StoreModel) {
-    AsyncImage(
-        model = ImageRequest.Builder(LocalContext.current)
-            .data(item.ImagePath)
-            .crossfade(true)
-            .diskCachePolicy(CachePolicy.ENABLED)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .build(),
+    RemoteStoreImage(
+        url = item.ImagePath,
         contentDescription = "Fotografie cu ${item.Title}",
         modifier = Modifier
             .size(95.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(colorResource(R.color.grey), shape = RoundedCornerShape(10.dp)),
-        contentScale = ContentScale.Crop
     )
 }
 

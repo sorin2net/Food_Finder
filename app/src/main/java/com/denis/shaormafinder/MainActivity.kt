@@ -1,5 +1,6 @@
 package com.denis.shaormafinder
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -141,7 +142,12 @@ sealed class Screen : Parcelable {
     ) : Screen()
 
     @Parcelize
-    data class ViewAll(val id: String, val mode: String, val sort: String = "DISTANCE") : Screen()
+    data class ViewAll(
+        val id: String,
+        val mode: String,
+        val sort: String = "DISTANCE",
+        val filter: com.denis.shaormafinder.domain.StoreFilter = com.denis.shaormafinder.domain.StoreFilter(id)
+    ) : Screen()
 
     @Parcelize
     object RandomRecommender : Screen()
@@ -170,9 +176,16 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
 
     val currentScreen = backStack.lastOrNull() ?: Screen.Dashboard
 
+    // Fiecare ecran din stivă își păstrează starea (filtre, căutare, sortare) cât timp e în stivă,
+    // ca la întoarcerea din „Vezi toate” sau de pe hartă să găsești totul cum l-ai lăsat.
+    val stateHolder = rememberSaveableStateHolder()
+    fun keyFor(index: Int, screen: Screen) = "$index:$screen"
+
     fun popBackStack() {
         if (backStack.size > 1) {
-            val left = backStack.removeAt(backStack.lastIndex)
+            val index = backStack.lastIndex
+            val left = backStack.removeAt(index)
+            stateHolder.removeState(keyFor(index, left))
             // Ieșirea de pe un local e o pauză naturală: singurul loc unde poate apărea o reclamă.
             if (left is Screen.Map) onLeftStore()
         }
@@ -194,6 +207,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
         )
     }
 
+    stateHolder.SaveableStateProvider(keyFor(backStack.lastIndex, currentScreen)) {
     when (val screen = currentScreen) {
         Screen.Dashboard -> {
             DashboardScreen(
@@ -224,8 +238,8 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 title = screen.title,
                 onBackClick = { popBackStack() },
                 onStoreClick = navigateToMap,
-                onSeeAllClick = { mode, sort ->
-                    backStack.add(Screen.ViewAll(screen.id, mode, sort))
+                onSeeAllClick = { mode, sort, filter ->
+                    backStack.add(Screen.ViewAll(screen.id, mode, sort, filter))
                 },
                 isStoreFavorite = { store -> dashboardViewModel.isFavorite(store) },
                 onFavoriteToggle = { store -> dashboardViewModel.toggleFavorite(store) },
@@ -239,12 +253,13 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
             val updateTick = dashboardViewModel.lastCalculationTimestamp
             val cityStores = dashboardViewModel.cityStores
             val sort = com.denis.shaormafinder.domain.StoreSort.fromName(screen.sort)
-            val liveFilteredList by remember(screen.mode, screen.id, screen.sort, cityStores, updateTick) {
+            // Aceleași filtre ca în ecranul categoriei (Deschise acum, subcategorie, căutare).
+            val liveFilteredList by remember(screen.mode, screen.id, screen.sort, screen.filter, cityStores, updateTick) {
                 derivedStateOf {
-                    val list = cityStores
+                    val filtered = screen.filter.apply(cityStores, sort)
                     when (screen.mode) {
-                        "popular" -> sort.sort(list.filter { it.CategoryIds.contains(screen.id) && it.IsPopular })
-                        "nearest", "nearest_all" -> sort.sort(list.filter { it.CategoryIds.contains(screen.id) })
+                        "popular" -> filtered.filter { it.IsPopular }
+                        "nearest", "nearest_all" -> filtered
                         else -> emptyList()
                     }
                 }
@@ -258,6 +273,7 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 isStoreFavorite = { store -> dashboardViewModel.isFavorite(store) },
                 onFavoriteToggle = { store -> dashboardViewModel.toggleFavorite(store) },
                 preLoadedList = liveFilteredList,
+                openNowOnly = screen.filter.openNowOnly,
                 userLocation = dashboardViewModel.currentUserLocation,
                 isDataLoaded = dashboardViewModel.isDataLoaded.value,
                 sort = sort
@@ -292,5 +308,6 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 )
             }
         }
+    }
     }
 }

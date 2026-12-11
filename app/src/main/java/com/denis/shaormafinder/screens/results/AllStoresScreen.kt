@@ -29,7 +29,8 @@ fun AllStoresScreen(
     preLoadedList: List<StoreModel>? = null,
     userLocation: Location? = null,
     isDataLoaded: Boolean = true,
-    sort: com.denis.shaormafinder.domain.StoreSort = com.denis.shaormafinder.domain.StoreSort.DISTANCE
+    sort: com.denis.shaormafinder.domain.StoreSort = com.denis.shaormafinder.domain.StoreSort.DISTANCE,
+    openNowOnly: Boolean = false
 ) {
     // Spinner doar cât timp datele chiar se încarcă; o listă goală după încărcare = mesaj "nu am găsit".
     val isLoading = !isDataLoaded && preLoadedList.isNullOrEmpty()
@@ -45,8 +46,11 @@ fun AllStoresScreen(
         Column {
             TopTile(
                 title = when {
+                    mode == "popular" && openNowOnly -> "Populare, deschise"
                     mode == "popular" -> "Populare"
+                    sort == com.denis.shaormafinder.domain.StoreSort.PRICE && openNowOnly -> "Deschise, după preț"
                     sort == com.denis.shaormafinder.domain.StoreSort.PRICE -> "După preț"
+                    openNowOnly -> "Deschise acum"
                     else -> "Cele mai apropiate"
                 },
                 onBackClick = onBackClick
@@ -73,7 +77,8 @@ fun AllStoresScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Nu am găsit restaurante ${if (mode == "popular") "populare" else "din apropiere"}",
+                        text = "Nu am găsit restaurante ${if (mode == "popular") "populare" else "din apropiere"}" +
+                            if (openNowOnly) " deschise acum" else "",
                         color = Color.Gray,
                         fontSize = 16.sp,
                         textAlign = TextAlign.Center,

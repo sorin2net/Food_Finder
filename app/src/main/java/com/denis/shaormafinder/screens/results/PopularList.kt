@@ -1,5 +1,6 @@
 package com.denis.shaormafinder.screens.results
 
+import com.denis.shaormafinder.screens.common.RemoteStoreImage
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,22 +63,12 @@ fun ItemsPopular(
     ) {
 
         Box(modifier = if (fillCell) Modifier.fillMaxWidth().aspectRatio(1.5f) else Modifier.size(135.dp, 90.dp)) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.ImagePath)
-                    .crossfade(true)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build(),
+            RemoteStoreImage(
+                url = item.ImagePath,
                 contentDescription = "Fotografie cu ${item.Title}",
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        colorResource(R.color.grey),
-                        shape = RoundedCornerShape(10.dp)
-                    ),
-                contentScale = ContentScale.Crop
             )
 
             Box(
