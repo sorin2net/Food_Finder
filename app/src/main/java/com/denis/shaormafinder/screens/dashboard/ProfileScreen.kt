@@ -1,5 +1,6 @@
 package com.denis.shaormafinder.screens.dashboard
 
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -58,6 +59,7 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
     var tempName by remember { mutableStateOf("") }
 
     val isSystemOnline by rememberConnectivityState()
+    val account by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -119,6 +121,14 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                     AsyncImage(
                         model = File(viewModel.userImagePath.value!!),
                         contentDescription = "Poza de profil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (account?.photoUrl != null) {
+                    // Fără poză aleasă în aplicație: folosim poza contului Google.
+                    AsyncImage(
+                        model = account?.photoUrl.toString(),
+                        contentDescription = "Poza contului Google",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -211,6 +221,9 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                 Spacer(modifier = Modifier.height(16.dp))
                 InAppAdsSwitch()
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            AccountCard(viewModel)
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -504,4 +517,119 @@ private tailrec fun Context.findActivityForAds(): android.app.Activity? = when (
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivityForAds()
     else -> null
+}
+
+/** Contul Google: conectare, deconectare, ștergere. Necesar doar pentru recenzii și clasament. */
+@Composable
+private fun AccountCard(viewModel: DashboardViewModel) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivityForAds() }
+    val scope = rememberCoroutineScope()
+    val user by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val gold = colorResource(R.color.gold)
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = colorResource(R.color.black3)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Cont", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            if (user == null) {
+                Text(
+                    "Conectează-te ca să poți lăsa recenzii și să apari în clasament. Aplicația merge și fără cont.",
+                    color = Color.Gray,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val act = activity ?: return@Button
+                        busy = true
+                        scope.launch {
+                            when (val result = com.denis.shaormafinder.auth.AccountManager.signIn(act)) {
+                                is com.denis.shaormafinder.auth.AccountManager.Result.Success -> {
+                                    // Numele implicit e înlocuit cu numele contului Google; un nume ales rămâne.
+                                    val googleName = result.user.displayName.orEmpty().trim()
+                                    if (viewModel.userName.value == "Utilizatorule" && googleName.isNotEmpty()) {
+                                        viewModel.updateUserName(googleName)
+                                    }
+                                    Toast.makeText(context, "Te-ai conectat!", Toast.LENGTH_SHORT).show()
+                                }
+                                is com.denis.shaormafinder.auth.AccountManager.Result.Failed ->
+                                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                                else -> Unit
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy && activity != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (busy) "Se conectează..." else "Conectează-te cu Google", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Text("Conectat ca ${user?.email.orEmpty()}", color = Color.Gray, fontSize = 13.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val act = activity ?: return@OutlinedButton
+                            scope.launch { com.denis.shaormafinder.auth.AccountManager.signOut(act) }
+                        },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Deconectează-te", color = gold, maxLines = 1) }
+                    OutlinedButton(
+                        onClick = { confirmDelete = true },
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Șterge contul", color = Color(0xFFE57373), maxLines = 1) }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = colorResource(R.color.black3),
+            title = { Text("Ștergi contul?", color = gold) },
+            text = {
+                Text(
+                    "Contul tău din Shaorma Finder se șterge definitiv. Favoritele și XP-ul de pe telefon rămân.",
+                    color = Color.White
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDelete = false
+                        val act = activity ?: return@Button
+                        busy = true
+                        scope.launch {
+                            val ok = com.denis.shaormafinder.auth.AccountManager.deleteAccount(act)
+                            Toast.makeText(
+                                context,
+                                if (ok) "Contul a fost șters." else "Nu am putut șterge contul. Încearcă din nou.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            busy = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE57373))
+                ) { Text("Șterge", color = Color.Black) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Anulează", color = Color.White) }
+            }
+        )
+    }
 }

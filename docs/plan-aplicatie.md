@@ -120,3 +120,9 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - În `google-services.json` nu există încă niciun client OAuth, deci autentificarea Google nu e pornită în proiect.
 - Pași (gratuiți, pe Spark): Authentication, pornit furnizorul Google; adăugate amprentele SHA-1 ale cheii de debug, ale cheii de upload și ale cheii de semnare Play (din Play Console, App integrity); descărcat noul `google-services.json`.
 - Fără cont: se pot citi recenziile și clasamentul, dar nu se poate scrie recenzie, răspuns sau raportare.
+
+## Conturi, pasul 1: conectare cu Google (11.12.2026, în lucru)
+- Firebase (aprobat de utilizator): Authentication pornit, furnizorul Google activat (nume public „Shaorma Finder”, email de suport cel al contului). Amprentele SHA-1: cheia de upload și cheia de semnare Play erau deja adăugate; s-a adăugat cheia de debug. Noul `app/google-services.json` are clientul web și cele trei amprente (copia veche e în scratchpad).
+- Cod: `auth/AccountManager.kt` (Credential Manager + Firebase Auth: conectare, deconectare, ștergerea contului cu reconectare dacă Google o cere) și cardul „Cont” din Profil. La prima conectare, numele implicit „Utilizatorule” devine numele contului Google; un nume ales rămâne. Dacă nu ai pus poză în aplicație, apare poza contului Google.
+- Testat pe emulator: cardul apare, butonul deschide fereastra Google, anularea nu strică nimic, fără erori. Conectarea completă nu s-a putut testa: emulatorul nu are cont Google, iar parola o introduce doar utilizatorul.
+- Încă nimic salvat în baza de date. Urmează XP în cloud (`users/{uid}`) cu reguli de securitate, apoi pagina web pentru ștergerea contului.

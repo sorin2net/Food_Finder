@@ -13,7 +13,36 @@
           "package_name": "com.denis.shaormafinder"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1040474695872-b6v7ms5rkh123a7n6hhur0oh9fn0orip.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.denis.shaormafinder",
+            "certificate_hash": "43edca87e25a057a8ba7278b97542ff213a414b9"
+          }
+        },
+        {
+          "client_id": "1040474695872-p8v97hf6apl79htuiq624dv50nr504b8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.denis.shaormafinder",
+            "certificate_hash": "54f2b1b1aa482e11ff29a1657fca97da8a4d99e8"
+          }
+        },
+        {
+          "client_id": "1040474695872-s8mgo2cbjru3i5e9ru29m0rb0rh73dbk.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.denis.shaormafinder",
+            "certificate_hash": "f59e56bbc320512ad99a9b5f5695de2736901d83"
+          }
+        },
+        {
+          "client_id": "1040474695872-gjib6bak5md1m332cv99uad8usd6jeg3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCRKkedwVu8TTs7LzkvC3_3hT7a84XK5z4"
@@ -21,7 +50,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1040474695872-gjib6bak5md1m332cv99uad8usd6jeg3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -32,7 +66,28 @@
           "package_name": "com.example.sharoma_finder"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1040474695872-2bl45auhrkcu0ldc0h093e1hm70ej0i7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.sharoma_finder",
+            "certificate_hash": "43edca87e25a057a8ba7278b97542ff213a414b9"
+          }
+        },
+        {
+          "client_id": "1040474695872-u639aq6mif5vu611hpio4mtamoibj754.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.sharoma_finder",
+            "certificate_hash": "f59e56bbc320512ad99a9b5f5695de2736901d83"
+          }
+        },
+        {
+          "client_id": "1040474695872-gjib6bak5md1m332cv99uad8usd6jeg3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCRKkedwVu8TTs7LzkvC3_3hT7a84XK5z4"
@@ -40,7 +95,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1040474695872-gjib6bak5md1m332cv99uad8usd6jeg3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
