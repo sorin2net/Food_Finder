@@ -11,27 +11,63 @@
     "SubCategory": {
       ".read": "auth != null || true",
       ".write": false,
-      ".indexOn": ["CategoryId"]
+      ".indexOn": [
+        "CategoryId"
+      ]
     },
     "Stores": {
       ".read": "auth != null || true",
       ".write": false,
-      ".indexOn": ["CategoryId", "IsPopular"]
+      ".indexOn": [
+        "CategoryId",
+        "IsPopular"
+      ]
     },
-    "Cities": {".read": "auth != null || true", ".write": false},
-    "StoresByCity": {".read": "auth != null || true", ".write": false},
+    "Cities": {
+      ".read": "auth != null || true",
+      ".write": false
+    },
+    "StoresByCity": {
+      ".read": "auth != null || true",
+      ".write": false
+    },
     "users": {
-      ".read": true,
-      ".indexOn": ["xp", "city"],
+      ".read": "query.orderByChild == 'xp' && query.limitToLast <= 50",
+      ".indexOn": [
+        "xp"
+      ],
       "$uid": {
+        ".read": true,
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['name', 'xp', 'updatedAt'])",
-        "name": {".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"},
-        "photoUrl": {".validate": "newData.isString() && newData.val().length <= 300 && newData.val().beginsWith('https://')"},
-        "city": {".validate": "newData.isString() && newData.val().length <= 40"},
-        "xp": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000 && (!data.exists() || newData.val() === data.val() || (newData.val() > data.val() && newData.val() - data.val() <= 300 && now - data.parent().child('updatedAt').val() >= 10000))"},
-        "updatedAt": {".validate": "newData.val() === now"},
-        "$other": {".validate": false}
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+        },
+        "photoUrl": {
+          ".validate": "newData.isString() && newData.val().length <= 300 && newData.val().beginsWith('https://')"
+        },
+        "city": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "xp": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000 && (!data.exists() || newData.val() === data.val() || (newData.val() > data.val() && newData.val() - data.val() <= 300 && now - data.parent().child('updatedAt').val() >= 10000))"
+        },
+        "updatedAt": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "leaderboard": {
+      "$city": {
+        ".read": "query.orderByValue == true && query.limitToLast <= 50",
+        ".indexOn": ".value",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isNumber() && newData.val() === newData.parent().parent().parent().child('users').child($uid).child('xp').val() && $city === newData.parent().parent().parent().child('users').child($uid).child('city').val()"
+        }
       }
     },
     "$other": {

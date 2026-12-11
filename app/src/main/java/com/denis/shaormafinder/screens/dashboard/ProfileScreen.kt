@@ -768,15 +768,15 @@ private fun LeaderRow(position: Int, entry: com.denis.shaormafinder.domain.Leade
             modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.Gray),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-            if (!entry.photoUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = entry.photoUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            // Fără poză Google (sau până se încarcă): aceeași imagine implicită ca în profil.
+            AsyncImage(
+                model = entry.photoUrl?.takeIf { it.isNotBlank() } ?: R.drawable.profile,
+                placeholder = painterResource(R.drawable.profile),
+                error = painterResource(R.drawable.profile),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
             Text(

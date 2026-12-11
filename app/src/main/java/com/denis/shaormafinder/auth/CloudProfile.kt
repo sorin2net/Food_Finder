@@ -3,6 +3,7 @@ package com.denis.shaormafinder.auth
 import android.util.Log
 import com.denis.shaormafinder.BuildConfig
 import com.denis.shaormafinder.domain.CloudXp
+import com.denis.shaormafinder.domain.Leaderboard
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
@@ -28,20 +29,30 @@ object CloudProfile {
         val now = System.currentTimeMillis()
         if (!force && now - lastWriteAt < CloudXp.MIN_INTERVAL_MS) return null
         return try {
-            val ref = FirebaseDatabase.getInstance().getReference("users").child(user.uid)
-            val cloudXp = (ref.child("xp").get().await().value as? Number)?.toInt()
+            val root = FirebaseDatabase.getInstance().reference
+            val profile = root.child("users").child(user.uid).get().await()
+            val cloudXp = (profile.child("xp").value as? Number)?.toInt()
+            val cloudCity = profile.child("city").value as? String
             val upload = CloudXp.toUpload(localXp, cloudXp)
+            val p = "users/${user.uid}"
             val values = mutableMapOf<String, Any?>(
-                "name" to CloudXp.shortName(name).ifBlank { "Utilizator" },
-                "photoUrl" to user.photoUrl?.toString()?.take(300),
-                "xp" to upload,
-                "updatedAt" to ServerValue.TIMESTAMP
+                "$p/name" to CloudXp.shortName(name).ifBlank { "Utilizator" },
+                "$p/photoUrl" to user.photoUrl?.toString()?.take(300),
+                "$p/xp" to upload,
+                "$p/updatedAt" to ServerValue.TIMESTAMP
             )
             // Orașul încă necunoscut (la pornire, înainte de locație): nu-l ștergem pe cel salvat.
-            if (!city.isNullOrBlank()) values["city"] = city.take(40)
-            ref.updateChildren(values).await()
+            val cityValue = city?.trim()?.take(40)?.takeIf { it.isNotEmpty() }
+            if (cityValue != null) values["$p/city"] = cityValue
+            // Clasamentul pe oraș: leaderboard/{oraș}/{uid} = XP, scris în aceeași operație
+            // (regulile cer să fie egal cu XP-ul și orașul din profil). Mutat dacă s-a schimbat orașul.
+            val newKey = Leaderboard.cityKey(cityValue ?: cloudCity)
+            val oldKey = Leaderboard.cityKey(cloudCity)
+            if (newKey != null) values["leaderboard/$newKey/${user.uid}"] = upload
+            if (oldKey != null && oldKey != newKey) values["leaderboard/$oldKey/${user.uid}"] = null
+            root.updateChildren(values).await()
             lastWriteAt = now
-            log("synced local=$localXp cloud=$cloudXp uploaded=$upload")
+            log("synced local=$localXp cloud=$cloudXp uploaded=$upload city=$newKey")
             CloudXp.merged(localXp, cloudXp)
         } catch (e: Exception) {
             log("sync failed", e)
@@ -49,11 +60,15 @@ object CloudProfile {
         }
     }
 
-    /** Șterge profilul online (înainte de ștergerea contului). */
+    /** Șterge profilul online și locul din clasament (înainte de ștergerea contului). */
     suspend fun delete(): Boolean {
         val user = FirebaseAuth.getInstance().currentUser ?: return true
         return try {
-            FirebaseDatabase.getInstance().getReference("users").child(user.uid).removeValue().await()
+            val root = FirebaseDatabase.getInstance().reference
+            val city = root.child("users").child(user.uid).child("city").get().await().value as? String
+            val values = mutableMapOf<String, Any?>("users/${user.uid}" to null)
+            Leaderboard.cityKey(city)?.let { values["leaderboard/$it/${user.uid}"] = null }
+            root.updateChildren(values).await()
             true
         } catch (e: Exception) {
             log("delete failed", e)

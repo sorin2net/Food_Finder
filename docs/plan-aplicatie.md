@@ -150,3 +150,11 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Linkul din aplicație (Suport) duce acum la pagina nouă. Pagina principală a site-ului are linkuri spre ambele.
 - Play Console: URL-ul politicii schimbat pe pagina nouă. Data safety: cont prin OAuth, link de ștergere, tipuri noi Name, Email address, User IDs (colectate, opționale, App functionality și Account management). Salvate, NETRIMISE la review: pleacă odată cu 1.4.
 - Documentele Google (politica și termenii) actualizate de utilizator pe 11.12.2026 cu textele din `docs/politica-confidentialitate-1.4.txt` și `docs/termeni-1.4.txt` (termenii au acum cont, clasament, reclame). Verificat public: ambele au data 11 decembrie 2026.
+
+## Verificare înainte de 1.4: clasament limitat și reguli mai stricte (11.12.2026, FĂCUT)
+- Problemă găsită: „Orașul meu” descărca toți utilizatorii din oraș, iar `users` putea fi descărcat integral de oricine. Pe Spark nu se plătește nimic, dar la depășirea celor 10 GB pe lună baza de date se oprește până luna următoare.
+- Reparat: nod nou `leaderboard/{oraș}/{uid} = XP`, scris în aceeași operație cu profilul (`CloudProfile.sync`), mutat la schimbarea orașului și șters odată cu contul. „Orașul meu” citește primii 50 de aici, apoi profilurile lor. `Leaderboard.cityKey` refuză orașele cu caractere interzise în chei (toate cele 17 sunt valide). 68 de teste.
+- Reguli publicate (backup înainte: `docs/firebase-rules/rules-2026-12-11-publicat-users.json`): `users` se citește doar ca interogare după XP cu cel mult 50, profilul unui singur uid e public, `leaderboard/{oraș}` doar ordonat după valoare cu cel mult 50; scrierea în clasament e permisă doar dacă XP-ul și orașul sunt egale cu cele din profil.
+- Verificat din afară: lista completă și interogarea de 500 refuzate, primii 50 merg. Pe emulator: ambele taburi merg, fără erori.
+- Rândurile din clasament folosesc `R.drawable.profile` (imaginea implicită din aplicație) pentru cei fără poză Google.
+- Acceptat de utilizator: trișatul poate fi doar frânat (300 XP la 10 secunde), numele nu sunt moderate automat.

@@ -21,6 +21,13 @@ object Leaderboard {
             .sortedWith(compareByDescending<LeaderEntry> { it.xp }.thenBy { it.name.lowercase() })
             .take(SIZE)
 
+    /**
+     * Cheia orașului în nodul leaderboard/. Null dacă orașul lipsește sau are caractere
+     * interzise în cheile Firebase (. # $ [ ] /).
+     */
+    fun cityKey(city: String?): String? =
+        city?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 && it.none { c -> c in ".#$[]/" } }
+
     /** Locul utilizatorului în listă (1, 2, ...) sau null dacă nu e în listă. */
     fun positionOf(uid: String?, list: List<LeaderEntry>): Int? =
         uid?.let { id -> list.indexOfFirst { it.uid == id }.takeIf { it >= 0 }?.plus(1) }

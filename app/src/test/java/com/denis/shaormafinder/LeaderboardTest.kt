@@ -46,4 +46,14 @@ class LeaderboardTest {
         assertEquals("Ciugulitor", Leaderboard.visibleRank(theirXp = 160, myXp = 200))
         assertEquals("???", Leaderboard.visibleRank(theirXp = 5_000, myXp = 200))
     }
+
+    @Test
+    fun cityKeyRejectsForbiddenCharacters() {
+        assertEquals("Iași", Leaderboard.cityKey(" Iași "))
+        assertEquals("Târgu Mureș", Leaderboard.cityKey("Târgu Mureș"))
+        assertNull(Leaderboard.cityKey(null))
+        assertNull(Leaderboard.cityKey(""))
+        assertNull(Leaderboard.cityKey("St. Gheorghe"))
+        assertNull(Leaderboard.cityKey("a/b"))
+    }
 }
