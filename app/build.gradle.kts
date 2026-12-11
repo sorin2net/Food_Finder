@@ -40,7 +40,7 @@ android {
 
         manifestPlaceholders["MAPS_API_KEY"] = apiKey
 
-        // AdMob: ID-urile reale vin din local.properties (ADMOB_APP_ID, ADMOB_REWARDED_ID).
+        // AdMob: ID-urile reale vin din local.properties (ADMOB_APP_ID, ADMOB_REWARDED_ID, ADMOB_INTERSTITIAL_ID).
         // Fără ele se folosesc ID-urile de test ale Google (reclame de test, fără bani).
         manifestPlaceholders["ADMOB_APP_ID"] =
             localProps.getProperty("ADMOB_APP_ID")?.takeIf { it.isNotBlank() } ?: "ca-app-pub-3940256099942544~3347511713"
@@ -74,6 +74,7 @@ android {
             isShrinkResources = true
             // Fără ID real, butonul de reclamă nu apare în versiunea publicată.
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"" + (localProps.getProperty("ADMOB_REWARDED_ID") ?: "") + "\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"" + (localProps.getProperty("ADMOB_INTERSTITIAL_ID") ?: "") + "\"")
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -90,6 +91,7 @@ android {
             isShrinkResources = false
             // Mereu reclame de test în debug (Google interzice click-uri pe reclamele reale proprii).
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
             manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-3940256099942544~3347511713"
         }
     }

@@ -27,6 +27,7 @@ import com.denis.shaormafinder.screens.results.AllStoresScreen
 import com.denis.shaormafinder.screens.results.ResultList
 import com.denis.shaormafinder.viewModel.DashboardViewModel
 import com.denis.shaormafinder.utils.PlayEngagement
+import com.denis.shaormafinder.utils.InterstitialAds
 import androidx.activity.result.IntentSenderRequest
 import kotlinx.parcelize.Parcelize
 
@@ -43,6 +44,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             PlayEngagement.checkForUpdate(this, updateLauncher)
         }
+        // Reclamele din timpul folosirii: doar dacă utilizatorul le-a pornit din Profil.
+        InterstitialAds.warmUp(this)
         // Aplicația are temă închisă: forțăm iconițe deschise pe barele de sistem,
         // indiferent de tema telefonului (altfel pe tema light iconițele devin invizibile).
         val barColor = android.graphics.Color.parseColor("#212121")
@@ -113,7 +116,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MainApp(dashboardViewModel = dashboardViewModel)
+            MainApp(
+                dashboardViewModel = dashboardViewModel,
+                onLeftStore = { InterstitialAds.onNaturalBreak(this@MainActivity) }
+            )
         }
     }
 }
@@ -153,7 +159,7 @@ val BackStackSaver = listSaver<SnapshotStateList<Screen>, Screen>(
 )
 
 @Composable
-fun MainApp(dashboardViewModel: DashboardViewModel) {
+fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}) {
     val backStack = rememberSaveable(
         saver = BackStackSaver
     ) {
@@ -166,7 +172,9 @@ fun MainApp(dashboardViewModel: DashboardViewModel) {
 
     fun popBackStack() {
         if (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
+            val left = backStack.removeAt(backStack.lastIndex)
+            // Ieșirea de pe un local e o pauză naturală: singurul loc unde poate apărea o reclamă.
+            if (left is Screen.Map) onLeftStore()
         }
     }
 

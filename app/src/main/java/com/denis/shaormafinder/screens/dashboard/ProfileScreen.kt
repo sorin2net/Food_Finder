@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.denis.shaormafinder.R
 import com.denis.shaormafinder.viewModel.DashboardViewModel
+import com.denis.shaormafinder.utils.InterstitialAds
 import java.io.File
 
 @Composable
@@ -177,6 +178,11 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp)
             )
+
+            if (InterstitialAds.isConfigured) {
+                Spacer(modifier = Modifier.height(16.dp))
+                InAppAdsSwitch()
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
             Card(
@@ -450,4 +456,58 @@ private fun XpHowTo() {
             }
         }
     }
+}
+
+/** Comutatorul pentru reclamele din timpul folosirii. Oprit implicit; pornit = cel mult una la 10 minute. */
+@Composable
+private fun InAppAdsSwitch() {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivityForAds() }
+    var enabled by remember { mutableStateOf(InterstitialAds.isEnabled(context)) }
+    var busy by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = colorResource(R.color.black3)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Reclame în aplicație", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    text = if (enabled) "Pornite: rar, cel mult una la 10 minute. Mulțumesc!"
+                    else "Oprite: nu vezi nicio reclamă. Pornește-le dacă vrei să susții aplicația.",
+                    color = Color.Gray,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                enabled = !busy && activity != null,
+                onCheckedChange = { wanted ->
+                    val act = activity ?: return@Switch
+                    busy = true
+                    InterstitialAds.setEnabled(act, wanted) { final, message ->
+                        enabled = final
+                        busy = false
+                        message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                    }
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = colorResource(R.color.gold)
+                )
+            )
+        }
+    }
+}
+
+private tailrec fun Context.findActivityForAds(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivityForAds()
+    else -> null
 }

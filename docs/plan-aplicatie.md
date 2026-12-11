@@ -77,3 +77,17 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Urmează: versiunea nouă (versionCode 6) după contul AdMob sau fără reclame; textul pentru Play se arată utilizatorului înainte. Apoi 4a (ecran detalii).
 
 - 10.12.2026 (seara): contul AdSense vechi (denisdumitriu95, pub-5084351633126275, 0 €) nu se poate închide: Google cere identitate verificată, care apare abia la pragul de plată. Rămâne deschis; dacă AdMob reclamă cont duplicat, se scrie la suportul AdSense. Versiunea 1.3.0 (versionCode 6): teste 46/46, AAB semnat, release testat pe emulator (reclamă: no fill, normal pentru unitate nouă, fără fereastră GDPR încă). Textul Play în `docs/play-1.3.0.md`, așteaptă confirmarea.
+
+## Cereri noi (11.12.2026), doar analiză, neîncepute
+- A. Recenzii: stele 1-5, comentariu, răspunsuri, nume, data și ora, rang; rating mediu la local; raportare, ștergere, banare.
+- B. Clasament în Profil: „Orașul meu” (implicit) și „Toată țara”, ordonat după XP, cu nume, poză și rang.
+- C. Comutator în Profil pentru reclame în timpul folosirii (interstitial), oprit implicit, rar.
+- Condiții: A și B cer conturi (Firebase Auth, Google Sign-In) și XP salvat în Firebase. Pe Spark nu avem Cloud Functions și nici Storage nou, deci: moderare prin reguli + cont de admin în aplicație, poze de profil mici în RTDB sau avatare predefinite. Google Play cere pentru conținut de la utilizatori: raportare, blocare, moderare, ștergerea contului din aplicație și de pe web, Data safety și politica de confidențialitate actualizate.
+- Ordine propusă: 1.3.0 publicat, C (1.3.1), 4a ecran detalii, conturi + XP în cloud, A, B.
+
+## C. Comutator reclame în aplicație: FĂCUT (11.12.2026), intră în 1.3.0
+- Ordinea s-a schimbat la cererea utilizatorului: întâi comutatorul, apoi publicarea 1.3.0. Restul rămâne: 4a ecran detalii, conturi + XP în cloud, A recenzii, B clasament.
+- Unitate AdMob nouă „Reclame in aplicatie” (interstitial) `ca-app-pub-2953739211822041/8379817655`, cu limită în AdMob de o afișare pe utilizator la 10 minute. ID-ul e în `local.properties` (`ADMOB_INTERSTITIAL_ID`); debug folosește ID-ul de test.
+- Cod: `domain/AdPacing.kt` (regula: nimic în primele 3 minute după pornire, apoi cel mult una la 10 minute), `utils/AdsCore.kt` (acord GDPR și inițializare comune), `utils/InterstitialAds.kt`, cardul „Reclame în aplicație” din `ProfileScreen.kt`. Reclama apare doar când ieși de pe un local (pauză naturală), niciodată peste o acțiune.
+- Comutatorul e oprit implicit. La pornire cere acordul GDPR; fără acord rămâne oprit.
+- Testat pe emulator (debug, reclame de test): fereastra GDPR, mesajul de mulțumire, fără reclamă în primele 3 minute, reclama de test după 3 minute, nicio reclamă imediat după (pauza de 10 minute), setarea rămâne după repornire, oprirea merge, fără erori. 50 de teste unitare trec, AAB release construit.
