@@ -21,3 +21,7 @@
     public static int d(...);
     public static int i(...);
 }
+
+# Credential Manager (conectare cu Google): implementarea prin Play Services e încărcată prin reflecție.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }

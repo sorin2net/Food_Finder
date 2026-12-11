@@ -158,3 +158,11 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Verificat din afară: lista completă și interogarea de 500 refuzate, primii 50 merg. Pe emulator: ambele taburi merg, fără erori.
 - Rândurile din clasament folosesc `R.drawable.profile` (imaginea implicită din aplicație) pentru cei fără poză Google.
 - Acceptat de utilizator: trișatul poate fi doar frânat (300 XP la 10 secunde), numele nu sunt moderate automat.
+
+## Versiunea 1.4.0 pregătită (11.12.2026)
+- `versionCode 7`, `versionName "1.4.0"`. Regulă ProGuard pentru Credential Manager adăugată în `app/proguard-rules.pro`.
+- Build release semnat testat pe emulator (dezinstalat debug, instalat release): conectarea cu Google merge, XP-ul revine din cont după reinstalare (5 local, 59 în cont, rezultat 59), numele scurtat „Dumitriu Denis”, clasament oraș și țară, listă, filtru, ecranul localului, roata. Fără erori.
+- Textul din cardul Cont nu mai pomenește recenziile (vin în 1.5).
+- `app/build/outputs/bundle/release/app-release.aab` gata de încărcat. Textele Play în `docs/play-1.4.0.md`, așteaptă confirmarea utilizatorului.
+- Planul complet pentru 1.5 (recenzii): `docs/plan-1.5.md`.
+- 11.12.2026: trimis la review în Play Console (4 schimbări): versiunea 7 (1.4.0) în Production cu lansare completă, descrierea completă nouă, URL-ul politicii (`https://shaorma-finder.web.app/confidentialitate.html`) și Data safety. Fișierul .aab (11,5 MB) a fost încărcat de utilizator, fiind peste limita de 10 MB a încărcării din browser. Singurul avertisment: lipsesc simbolurile de depanare pentru codul nativ (nu blochează). Dispozitive acceptate neschimbate. Publicarea gestionată e oprită, deci versiunea iese singură după aprobare.

@@ -548,7 +548,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
             Spacer(modifier = Modifier.height(4.dp))
             if (user == null) {
                 Text(
-                    "Conectează-te ca să poți lăsa recenzii și să apari în clasament. Aplicația merge și fără cont.",
+                    "Conectează-te ca să-ți păstrezi XP-ul pe orice telefon și să apari în clasament. Aplicația merge și fără cont.",
                     color = Color.Gray,
                     fontSize = 13.sp
                 )
