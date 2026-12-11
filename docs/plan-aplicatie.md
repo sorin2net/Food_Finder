@@ -110,3 +110,13 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Programul pe săptămână grupează zilele la fel („Luni - Vineri”, „Zilnic”): `OpeningHours.weekRows`, 4 teste în `WeekScheduleTest`.
 - Raportarea s-a mutat de pe hartă pe ecranul de detalii. XP pentru local deschis se dă la deschiderea detaliilor. Reclama din aplicație (dacă e pornită) poate apărea la ieșirea de pe ecranul de detalii, nu la ieșirea de pe hartă.
 - Testat pe emulator: deschidere din listă și din favorite, favorit pornit și oprit, harta mare, înapoi hartă, detalii, listă. 59 de teste unitare trec, fără erori în logcat.
+
+## Profil curățat (11.12.2026), intră în 1.4
+- Cardul cu progresul rangului e acum deasupra comutatorului de reclame.
+- „Cum câștigi XP” arată doar acțiunile și punctele, fără detaliile cu limite; dedesubt un singur rând: „Unele au o limită pe zi.” Limitele rămân în cod, neschimbate.
+- Lista rangurilor nu se mai afișează, iar textul de progres spune „până la rangul următor”, fără numele lui.
+
+## Conturi: ce trebuie făcut în Firebase înainte de cod
+- În `google-services.json` nu există încă niciun client OAuth, deci autentificarea Google nu e pornită în proiect.
+- Pași (gratuiți, pe Spark): Authentication, pornit furnizorul Google; adăugate amprentele SHA-1 ale cheii de debug, ale cheii de upload și ale cheii de semnare Play (din Play Console, App integrity); descărcat noul `google-services.json`.
+- Fără cont: se pot citi recenziile și clasamentul, dar nu se poate scrie recenzie, răspuns sau raportare.

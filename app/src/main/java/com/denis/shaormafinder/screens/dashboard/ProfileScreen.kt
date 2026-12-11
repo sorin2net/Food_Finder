@@ -179,11 +179,6 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                 modifier = Modifier.padding(top = 4.dp)
             )
 
-            if (InterstitialAds.isConfigured) {
-                Spacer(modifier = Modifier.height(16.dp))
-                InAppAdsSwitch()
-            }
-
             Spacer(modifier = Modifier.height(24.dp))
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -210,6 +205,11 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
                     )
                     XpHowTo()
                 }
+            }
+
+            if (InterstitialAds.isConfigured) {
+                Spacer(modifier = Modifier.height(16.dp))
+                InAppAdsSwitch()
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -419,7 +419,7 @@ fun rememberConnectivityState(): State<Boolean> {
 
     return isOnline
 }
-/** "Cum câștigi XP": lista surselor și rangurile, ascunsă până o deschide utilizatorul. */
+/** "Cum câștigi XP": lista surselor, ascunsă până o deschide utilizatorul. */
 @Composable
 private fun XpHowTo() {
     var open by remember { mutableStateOf(false) }
@@ -447,14 +447,8 @@ private fun XpHowTo() {
                 Text(source.label, color = Color.White, fontSize = 13.sp)
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text("Ranguri", color = gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        com.denis.shaormafinder.domain.Xp.ranks.forEach { rank ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                Text("${rank.minPoints} XP", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.width(62.dp))
-                Text(rank.name, color = Color.White, fontSize = 13.sp)
-            }
-        }
+        // Rangurile nu se afișează: fiecare rang nou e o surpriză.
+        Text("Unele au o limită pe zi.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

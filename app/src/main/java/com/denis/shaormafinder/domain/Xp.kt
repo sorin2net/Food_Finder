@@ -9,12 +9,12 @@ object Xp {
 
     /** O sursă de XP: câte puncte dă o dată și de câte ori pe zi (null = fără limită pe zi). */
     enum class Source(val points: Int, val dailyLimit: Int?, val label: String) {
-        DAILY_VISIT(5, 1, "Prima deschidere a aplicației din zi"),
-        TIME_IN_APP(1, 10, "Fiecare minut în aplicație (maxim 10 pe zi)"),
-        STORE_OPENED(2, 5, "Deschizi un local (maxim 5 localuri diferite pe zi)"),
-        FAVORITE_ADDED(5, null, "Adaugi un local nou la favorite (o singură dată pe local)"),
-        WHEEL_SPIN(3, 1, "Învârți roata indecisului (o dată pe zi)"),
-        REWARDED_AD(25, 4, "Te uiți la o reclamă din Suport (maxim 4 pe zi)")
+        DAILY_VISIT(5, 1, "Deschizi aplicația zilnic"),
+        TIME_IN_APP(1, 10, "Fiecare minut în aplicație"),
+        STORE_OPENED(2, 5, "Deschizi un local"),
+        FAVORITE_ADDED(5, null, "Adaugi un local la favorite"),
+        WHEEL_SPIN(3, 1, "Învârți roata"),
+        REWARDED_AD(25, 4, "Te uiți la o reclamă din Suport")
     }
 
     data class Rank(val name: String, val minPoints: Int)

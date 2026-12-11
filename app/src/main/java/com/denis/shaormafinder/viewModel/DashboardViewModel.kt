@@ -654,6 +654,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun nextRankText(): String? {
         val points = userPoints.value
         val next = com.denis.shaormafinder.domain.Xp.nextRank(points) ?: return null
-        return "Încă ${next.minPoints - points} XP până la ${next.name}"
+        // Numele rangului următor rămâne o surpriză.
+        return "Încă ${next.minPoints - points} XP până la rangul următor"
     }
 }
