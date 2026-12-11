@@ -128,9 +128,11 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Încă nimic salvat în baza de date. Urmează XP în cloud (`users/{uid}`) cu reguli de securitate, apoi pagina web pentru ștergerea contului.
 - Testat cu contul utilizatorului pe emulator: conectare, nume și poză din Google, deconectare, reconectare din lista de conturi. „Șterge contul” nu s-a testat pe contul real.
 
-## Conturi, pasul 2: XP în cloud (11.12.2026, cod gata, reguli neaplicate)
+## Conturi, pasul 2: XP în cloud (11.12.2026, FĂCUT, reguli publicate)
 - `users/{uid}`: nume (max 20, scurtat la cuvânt întreg), poza Google, oraș, XP, `updatedAt`. Fără email. Cod: `auth/CloudProfile.kt`, `domain/CloudXp.kt` (3 teste în `CloudXpTest`).
 - Sincronizare: la pornire și la conectare (forțat), apoi la câștig de XP cel mult o dată pe minut. Dacă în cont e mai mult XP decât pe telefon (reinstalare), se recuperează. Online XP crește cel mult 300 la o scriere; diferența se trimite la scrierile următoare.
 - Ștergerea contului șterge întâi `users/{uid}`, apoi contul.
 - Reguli noi în `docs/firebase-rules/rules-1.4.json`; regulile de acum salvate în `docs/firebase-rules/rules-2026-12-11-inainte.json`. Diferența: doar nodul `users` (citire publică pentru clasament; scriere doar de proprietar; XP doar crește, max 300 la o scriere, max o creștere la 10 secunde; câmpuri validate; nimic în plus).
 - Până la publicarea regulilor, scrierea e refuzată („Permission denied”), aplicația merge normal. Verificat pe emulator.
+- Regulile din `docs/firebase-rules/rules-1.4.json` au fost publicate în producție (11.12.2026, cu acordul utilizatorului). Verificat din afară: `users` se citește, `Cities` neschimbat, alte noduri închise.
+- Testat pe emulator cu contul real: profilul s-a creat (52 XP, oraș Iași, poză Google), apoi creșterea la 54 XP a fost acceptată de reguli. Fără erori.
