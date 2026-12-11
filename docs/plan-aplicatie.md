@@ -137,8 +137,9 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Regulile din `docs/firebase-rules/rules-1.4.json` au fost publicate în producție (11.12.2026, cu acordul utilizatorului). Verificat din afară: `users` se citește, `Cities` neschimbat, alte noduri închise.
 - Testat pe emulator cu contul real: profilul s-a creat (52 XP, oraș Iași, poză Google), apoi creșterea la 54 XP a fost acceptată de reguli. Fără erori.
 
-## Clasament (11.12.2026, în lucru)
+## Clasament (11.12.2026, FĂCUT)
 - XP-ul câștigat fără internet rămâne pe telefon și se trimite la prima sincronizare: la pornire, la revenirea internetului (nou) sau la următorul XP câștigat. Online crește cu cel mult 300 la o scriere, deci un salt mare se recuperează în câțiva pași.
 - Card „Clasament” în Profil, sub „Cont”: „Orașul meu” (implicit) și „Toată țara”, primii 10 cu „Vezi toți” până la 50; poză, nume, rang, XP; rândul tău evidențiat cu „(tu)”. Rangurile mai mari decât al tău apar „???”, ca să rămână surpriză. Fără cont: se vede clasamentul și mesajul „Conectează-te ca să apari în clasament”.
 - Cod: `domain/Leaderboard.kt` (5 teste în `LeaderboardTest`), `auth/LeaderboardRepository.kt`, cardul din `ProfileScreen.kt`. 67 de teste trec.
-- „Toată țara” testat pe emulator (locul 1, 59 XP, poza Google). „Orașul meu” cere indexul `city` în reguli: adăugat în `docs/firebase-rules/rules-1.4.json` (`.indexOn: ["xp", "city"]`), așteaptă acordul pentru publicare.
+- „Toată țara” testat pe emulator (locul 1, 59 XP, poza Google). Indexul `city` publicat în producție (`.indexOn: ["xp", "city"]`, cu acordul utilizatorului).
+- Bug găsit la test: sincronizarea de la pornire trimitea orașul gol (locația nu era încă știută) și îl ștergea din profil. Reparat: orașul necunoscut nu se mai trimite, iar profilul se sincronizează din nou când orașul devine cunoscut sau se schimbă. Verificat: profilul are `city: Iași`, „Orașul meu” arată locul 1.

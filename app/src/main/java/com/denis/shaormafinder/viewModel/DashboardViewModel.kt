@@ -1,5 +1,7 @@
 package com.denis.shaormafinder.viewModel
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 import android.Manifest
 import android.app.Application
@@ -214,6 +216,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             com.denis.shaormafinder.utils.NetworkReconnects.count(getApplication()).collect { n ->
                 if (n > 0) syncCloudProfile(force = true)
             }
+        }
+        // Orașul se află după locație sau alegere: îl trimitem în profil când se schimbă.
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { activeCity }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { syncCloudProfile(force = true) }
         }
 
         viewModelScope.launch {

@@ -34,10 +34,11 @@ object CloudProfile {
             val values = mutableMapOf<String, Any?>(
                 "name" to CloudXp.shortName(name).ifBlank { "Utilizator" },
                 "photoUrl" to user.photoUrl?.toString()?.take(300),
-                "city" to city?.take(40),
                 "xp" to upload,
                 "updatedAt" to ServerValue.TIMESTAMP
             )
+            // Orașul încă necunoscut (la pornire, înainte de locație): nu-l ștergem pe cel salvat.
+            if (!city.isNullOrBlank()) values["city"] = city.take(40)
             ref.updateChildren(values).await()
             lastWriteAt = now
             log("synced local=$localXp cloud=$cloudXp uploaded=$upload")
