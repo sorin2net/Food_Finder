@@ -485,7 +485,7 @@ fun AppInfoSection() {
             ) {
                 TextButton(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.google.com/document/d/1YbqtiGqcBa-IwRyncbLYT7Z6PJ87KaGWQfGyLd4a_J4/edit?usp=sharing"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://shaorma-finder.web.app/confidentialitate.html"))
                         context.startActivity(intent)
                     }
                 ) {

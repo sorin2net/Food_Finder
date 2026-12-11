@@ -143,3 +143,10 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Cod: `domain/Leaderboard.kt` (5 teste în `LeaderboardTest`), `auth/LeaderboardRepository.kt`, cardul din `ProfileScreen.kt`. 67 de teste trec.
 - „Toată țara” testat pe emulator (locul 1, 59 XP, poza Google). Indexul `city` publicat în producție (`.indexOn: ["xp", "city"]`, cu acordul utilizatorului).
 - Bug găsit la test: sincronizarea de la pornire trimitea orașul gol (locația nu era încă știută) și îl ștergea din profil. Reparat: orașul necunoscut nu se mai trimite, iar profilul se sincronizează din nou când orașul devine cunoscut sau se schimbă. Verificat: profilul are `city: Iași`, „Orașul meu” arată locul 1.
+
+## Pagini web, politica și Data safety pentru conturi (11.12.2026, FĂCUT)
+- Pagina de ștergere a contului: `https://shaorma-finder.web.app/sterge-cont.html` (fișier `hosting/public/sterge-cont.html`). Doi pași: din aplicație (Profil, Cont, Șterge contul) sau pe email, cu ce se șterge și ce nu.
+- Politica de confidențialitate mutată pe site: `https://shaorma-finder.web.app/confidentialitate.html` (textul sursă în `docs/politica-confidentialitate-1.4.txt`). Documentul Google vechi nu putea fi editat din conturile din Chrome (denisdumitriu95, todiras64), probabil e pe dumitriudenisgabriel. Politica nouă descrie contul, clasamentul și reclamele AdMob (lipseau din cea veche).
+- Linkul din aplicație (Suport) duce acum la pagina nouă. Pagina principală a site-ului are linkuri spre ambele.
+- Play Console: URL-ul politicii schimbat pe pagina nouă. Data safety: cont prin OAuth, link de ștergere, tipuri noi Name, Email address, User IDs (colectate, opționale, App functionality și Account management). Salvate, NETRIMISE la review: pleacă odată cu 1.4.
+- Rămâne: documentul Google vechi are textul de dinainte; poate fi actualizat de pe contul care îl deține sau lăsat așa (nu mai e folosit în 1.4).

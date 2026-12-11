@@ -1,0 +1,74 @@
+Politica de confidentialitate Shaorma Finder
+
+Ultima actualizare: 11 decembrie 2026
+
+Shaorma Finder ("Aplicatia") este dezvoltata de Dumitriu Denis ("noi") si este oferita gratuit. Aplicatia te ajuta sa gasesti shaormerii, kebaburi si localuri cu gyros in apropiere. Aceasta politica explica ce date sunt folosite si cum.
+
+1. Date care raman doar pe telefonul tau
+
+Urmatoarele date sunt salvate doar in memoria Aplicatiei de pe dispozitivul tau:
+- Locatia ta, folosita pentru a calcula distanta pana la localuri, pentru a le ordona dupa apropiere si pentru a detecta orasul in care te afli. Locatia exacta nu este trimisa nicaieri.
+- Poza de profil aleasa din galerie.
+- Localurile favorite, punctele XP si preferintele tale (de exemplu orasul ales).
+
+Aceste date se sterg cand stergi datele Aplicatiei sau o dezinstalezi.
+
+2. Contul (optional)
+
+Aplicatia se poate folosi complet fara cont. Daca alegi sa te conectezi cu Google din ecranul Profil, folosim Firebase Authentication (Google) si salvam online un profil cu:
+- numele afisat (scurtat, de exemplu "Ion Popescu");
+- poza de profil a contului Google (linkul ei);
+- orasul ales sau detectat in Aplicatie (doar numele orasului, nu locatia exacta);
+- punctele XP si data ultimei actualizari.
+
+Adresa de email a contului Google si un identificator al contului sunt pastrate de Firebase Authentication, pentru autentificare si administrarea contului. Emailul nu este salvat in profil si nu este afisat altor utilizatori.
+
+Profilul este folosit pentru a-ti pastra XP-ul daca schimbi telefonul sau reinstalezi Aplicatia si pentru clasament. Numele, poza, orasul si XP-ul apar in clasamentul vizibil celorlalti utilizatori ai Aplicatiei. Daca nu vrei sa apari in clasament, nu te conecta sau sterge contul.
+
+3. Date colectate automat
+
+Pentru a intelege cum este folosita Aplicatia si pentru a repara erorile, folosim servicii furnizate de Google:
+- Google Analytics for Firebase: interactiunile cu Aplicatia (de exemplu ce local a fost deschis), un identificator al instalarii, modelul dispozitivului, versiunea Android si o locatie aproximativa (tara sau orasul), dedusa de Google din adresa IP.
+- Firebase Crashlytics: rapoarte despre blocari si erori, impreuna cu informatii tehnice despre dispozitiv.
+
+Aceste date nu includ numele, poza, emailul sau locatia exacta si nu sunt legate de cont. Nu le vindem.
+
+4. Reclame (optionale)
+
+Reclamele sunt oprite implicit. Apar doar daca le pornesti tu din Profil sau daca alegi sa urmaresti o reclama din ecranul Suport, in schimbul unor puncte XP. Reclamele sunt afisate prin Google AdMob, care poate folosi identificatorul de publicitate al dispozitivului, adresa IP si informatii despre dispozitiv pentru afisarea reclamelor, masurarea lor si prevenirea fraudei. La prima folosire iti cerem acordul (fereastra Google pentru GDPR); il poti schimba oricand din ecranul Suport.
+
+Politica AdMob: https://policies.google.com/technologies/ads
+
+5. Servicii si linkuri externe
+
+Aplicatia foloseste Google Maps pentru afisarea hartii si Google Play pentru actualizari si recenzii.
+Butoanele care deschid Google Maps, platformele de livrare (de exemplu Wolt, Glovo, Bolt Food), site-urile localurilor sau aplicatia de telefon te duc catre servicii ale altor companii, care au propriile politici de confidentialitate.
+
+Politica Google: https://policies.google.com/privacy
+Confidentialitate Firebase: https://firebase.google.com/support/privacy
+
+6. Permisiuni
+
+- Locatie (optionala): pentru distante si pentru detectarea orasului. Aplicatia functioneaza si fara aceasta permisiune.
+- Internet: pentru a descarca lista de localuri, imaginile si harta, pentru cont si pentru reclame.
+
+7. Pastrarea si stergerea datelor
+
+Profilul online este pastrat cat timp ai cont. Il poti sterge oricand:
+- din Aplicatie: Profil, cardul Cont, butonul "Sterge contul" (stergerea este imediata);
+- fara Aplicatie: urmeaza pasii de pe https://shaorma-finder.web.app/sterge-cont.html sau scrie-ne la adresa de mai jos. Stergem contul si profilul in cel mult 30 de zile.
+
+Daca doar te deconectezi, profilul ramane, iar XP-ul se recupereaza la urmatoarea conectare.
+Datele colectate automat sunt pastrate de Google conform setarilor Firebase, apoi sunt sterse automat. Poti cere oricand stergerea lor scriind la adresa de mai jos.
+
+8. Copii
+
+Aplicatia nu se adreseaza copiilor sub 13 ani si nu colecteaza intentionat date de la acestia.
+
+9. Modificari
+
+Putem actualiza aceasta politica. Data ultimei actualizari este afisata la inceputul documentului.
+
+10. Contact
+
+Pentru orice intrebare despre datele tale: dumitriudenisgabriel@gmail.com
