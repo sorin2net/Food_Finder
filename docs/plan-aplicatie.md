@@ -91,3 +91,9 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Cod: `domain/AdPacing.kt` (regula: nimic în primele 3 minute după pornire, apoi cel mult una la 10 minute), `utils/AdsCore.kt` (acord GDPR și inițializare comune), `utils/InterstitialAds.kt`, cardul „Reclame în aplicație” din `ProfileScreen.kt`. Reclama apare doar când ieși de pe un local (pauză naturală), niciodată peste o acțiune.
 - Comutatorul e oprit implicit. La pornire cere acordul GDPR; fără acord rămâne oprit.
 - Testat pe emulator (debug, reclame de test): fereastra GDPR, mesajul de mulțumire, fără reclamă în primele 3 minute, reclama de test după 3 minute, nicio reclamă imediat după (pauza de 10 minute), setarea rămâne după repornire, oprirea merge, fără erori. 50 de teste unitare trec, AAB release construit.
+
+## 1.3.0 trimisă la review (11.12.2026)
+- În Play Console: versiunea 6 (1.3.0) pe producție, cu lansare completă după aprobare (Managed publishing oprit, deci apare singură după review). Noutățile și descrierea sunt cele din `docs/play-1.3.0.md`.
+- Capturi noi pentru Play (7, 1080x1920, cu titlu auriu deasupra), în `docs/play-capturi/`. Înlocuiesc cele 7 vechi (371x780). Făcute pe emulator la ora 19:00, ca să apară localuri deschise.
+- Declarații trimise odată cu versiunea: reclame, Data safety (Device IDs), Advertising ID, statut de comerciant (da, se aplică), permisiuni de locație (Search nearby, cu explicația de ce trebuie locația precisă).
+- Observație de reparat mai târziu: unele localuri nu au poză (Kiwan's în lista „populare”, Mado) și apare un dreptunghi gri; „Vezi toate” nu păstrează filtrul „Deschise acum”.
