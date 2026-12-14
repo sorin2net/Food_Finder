@@ -72,3 +72,20 @@ Documentul spune tot ce trebuie știut ca să facem recenziile fără să mai c�
 ## Alte idei rămase (nu sunt cerute încă)
 - Avatare desenate pentru cine nu vrea poza Google (acum se folosește imaginea implicită `R.drawable.profile`).
 - Media stelelor în listele de localuri (vezi varianta 2 de la `reviewStats`).
+
+## Pasul 1 făcut (14.12.2026): modelul și regulile, testate local
+Regulile sunt în `docs/firebase-rules/rules-1.5.json` (cele din 1.4 plus nodurile de mai jos). NU sunt publicate. Se testează pe emulatorul local Firebase, nu pe baza reală: `cd docs/firebase-rules/test`, `npm install` o dată, apoi `npm test` (cere Java 21 sau mai nou: `JAVA_HOME=/c/Users/Denis/.jdks/openjdk-24`). Rezultat: 53 de teste trecute, 0 picate.
+
+Modelul final (diferă puțin de propunerea de mai sus):
+- Cheia localului e cheia din nodul `Stores` (unică în toată țara; cheile din `StoresByCity` se repetă între orașe, de ex. `store_31`). Regula cere ca `Stores/{storeKey}` să existe.
+- `reviews/{storeKey}/{uid}` = `stars` (întreg 1..5), `text` (max 500, poate fi gol), `createdAt`, `updatedAt`, `name`, `xp`, `photoUrl` (opțional). Numele, XP-ul și poza trebuie să fie egale cu cele din `users/{uid}` în momentul scrierii. Citire: doar `orderByChild('updatedAt')` cu `limitToLast` de cel mult 50; propria recenzie se poate citi direct.
+- `userReviews/{uid}/{storeKey}` = true: index pentru ștergerea contului. Obligatoriu în aceeași operație cu recenzia; îl citește doar proprietarul.
+- `replies/{storeKey}/{reviewUid}/{replyId}` = `uid`, `name`, `text` (1..300), `createdAt`. Citire publică pe tot localul. Doar autorul își modifică sau șterge răspunsul; autorul recenziei poate șterge tot firul de răspunsuri de sub recenzia lui. Index: `userReplies/{uid}/{storeKey}/{reviewUid}/{replyId}` = true.
+- Ascunderea nu mai e un câmp pe recenzie, ci un nod separat `hidden/{storeKey}/{reviewUid sau replyId}` = true, scris doar de admin, citit de oricine. Așa autorul nu poate „dez-ascunde” recenzia ștergând-o și scriind-o din nou.
+- `reports/{id}` = `storeKey`, `reviewUid`, `replyId` (opțional), `reporterUid`, `reason` (1..200), `createdAt`. Oricine conectat poate crea; doar adminul citește și șterge.
+- `admins/{uid}` = true: adăugat doar din consolă; fiecare își poate citi doar propriul rol. `banned/{uid}` = true: scris doar de admin; cel blocat își vede starea, alții nu. Cine e blocat nu mai poate scrie recenzii sau răspunsuri, dar își poate șterge ce a scris.
+- Limită anti-spam: `rateLimits/{uid}` = momentul ultimei scrieri. Orice recenzie, răspuns sau raport trebuie să-l actualizeze în aceeași operație, iar regula cere cel puțin 10 secunde de la scrierea anterioară. Ștergerile nu au limită.
+- Ștergerea contului: o singură operație cu `users/{uid}`, `leaderboard/{oraș}/{uid}`, fiecare recenzie din `userReviews`, fiecare răspuns din `userReplies`, plus `userReviews/{uid}`, `userReplies/{uid}`, `rateLimits/{uid}` (testat).
+- Limitare cunoscută: media stelelor se calculează din cele mai noi 50 de recenzii citite; dacă un local trece de 50, media e aproximativă (vezi varianta 2 cu `reviewStats`).
+
+Următorul pas: 2. citirea și afișarea recenziilor în ecranul localului.
