@@ -13,6 +13,41 @@ data class LeaderEntry(
 object Leaderboard {
     const val SIZE = 50
 
+    /** Câți jucători de deasupra și de dedesubt se văd în jurul tău când se deschide clasamentul. */
+    const val AROUND = 3
+
+    /** Câte pagini (de câte [SIZE]) citim cel mult ca să te găsim în listă. */
+    const val MAX_PAGES_TO_FIND_ME = 10
+
+    /**
+     * Ordinea din listă: XP descrescător, la egalitate după uid descrescător. E exact ordinea
+     * inversă din Firebase, ca paginile citite una după alta să se lege fără goluri.
+     */
+    val order: Comparator<LeaderEntry> = compareByDescending<LeaderEntry> { it.xp }.thenByDescending { it.uid }
+
+    /** Lipește o pagină nouă la cele deja citite: fără dubluri, fără înregistrări stricate, în ordine. */
+    fun merge(loaded: List<LeaderEntry>, page: List<LeaderEntry>): List<LeaderEntry> =
+        (loaded + page)
+            .filter { it.name.isNotBlank() && it.xp >= 0 }
+            .distinctBy { it.uid }
+            .sortedWith(order)
+
+    /**
+     * Rândul tău arată mereu ce e acum pe telefon (nume, poză, XP), nu ce era în cont la ultima citire.
+     * Dacă nu erai în paginile citite, intri doar dacă locul tău cade sigur între ele
+     * ([complete] = s-a citit tot clasamentul).
+     */
+    fun withMe(list: List<LeaderEntry>, me: LeaderEntry?, complete: Boolean): List<LeaderEntry> {
+        if (me == null) return list
+        val others = list.filter { it.uid != me.uid }
+        val fits = others.size != list.size || complete ||
+            (others.isNotEmpty() && me.xp >= others.last().xp)
+        return if (fits) (others + me).sortedWith(order) else others
+    }
+
+    /** Primul rând de arătat ca să te vezi cu [AROUND] jucători deasupra (sau de la început). */
+    fun firstShown(myIndex: Int?): Int = if (myIndex == null || myIndex < 0) 0 else maxOf(0, myIndex - AROUND)
+
     /** Primii [SIZE], după XP descrescător; la egalitate, după nume. Înregistrările stricate se ignoră. */
     fun top(entries: List<LeaderEntry>, city: String? = null): List<LeaderEntry> =
         entries

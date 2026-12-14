@@ -11,11 +11,20 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 
-/** Citește clasamentul din users/. Se citește doar la cerere (când deschizi cardul), nu în timp real. */
+/**
+ * Citește clasamentul pe pagini de câte [Leaderboard.SIZE], de sus în jos, doar la cerere (nu în timp real).
+ * Regulile permit doar interogări de cel mult 50 de rânduri, deci nimeni nu poate descărca toată lista odată.
+ */
 object LeaderboardRepository {
 
-    private fun parse(s: DataSnapshot): LeaderEntry? {
-        val xp = (s.child("xp").value as? Number)?.toInt() ?: return null
+    /** Unde s-a oprit ultima pagină: XP-ul și uid-ul ultimului rând citit din Firebase. */
+    data class Cursor(val xp: Int, val uid: String)
+
+    /** O pagină: rândurile valide, de unde continuăm și dacă mai e ceva dedesubt. */
+    data class Page(val entries: List<LeaderEntry>, val next: Cursor?, val hasMore: Boolean)
+
+    private fun parse(s: DataSnapshot, xpOverride: Int? = null): LeaderEntry? {
+        val xp = xpOverride ?: (s.child("xp").value as? Number)?.toInt() ?: return null
         val name = s.child("name").value as? String ?: return null
         return LeaderEntry(
             uid = s.key ?: return null,
@@ -28,29 +37,49 @@ object LeaderboardRepository {
 
     /**
      * null = nu s-a putut citi (fără internet).
-     * Țara: primii 50 din users/ după XP. Orașul: primii 50 din leaderboard/{oraș} (doar uid și XP),
-     * apoi profilul fiecăruia. Regulile nu permit descărcarea tuturor utilizatorilor.
+     * Țara: din users/ după XP. Orașul: din leaderboard/{oraș} (doar uid și XP), apoi profilul fiecăruia.
+     * [after] = continuă sub rândul acela (pagina următoare); null = de la primul loc.
      */
-    suspend fun load(city: String?): List<LeaderEntry>? = try {
+    suspend fun page(city: String?, after: Cursor?): Page? = try {
         val db = FirebaseDatabase.getInstance()
         if (city == null) {
-            val snapshot = db.getReference("users").orderByChild("xp").limitToLast(Leaderboard.SIZE).get().await()
-            Leaderboard.top(snapshot.children.mapNotNull { parse(it) })
+            var q = db.getReference("users").orderByChild("xp")
+            if (after != null) q = q.endAt(after.xp.toDouble(), after.uid)
+            val raw = q.limitToLast(Leaderboard.SIZE).get().await().children.toList()
+            val fresh = raw.filter { it.key != after?.uid }
+            val last = raw.firstOrNull()
+            Page(
+                entries = fresh.mapNotNull { parse(it) },
+                next = last?.let { s -> (s.child("xp").value as? Number)?.toInt()?.let { Cursor(it, s.key!!) } },
+                hasMore = raw.size >= Leaderboard.SIZE
+            )
         } else {
             val key = Leaderboard.cityKey(city)
-            if (key == null) emptyList() else {
-                val ids = db.getReference("leaderboard").child(key)
-                    .orderByValue().limitToLast(Leaderboard.SIZE).get().await()
-                    .children.mapNotNull { it.key }
+            if (key == null) Page(emptyList(), null, false) else {
+                var q = db.getReference("leaderboard").child(key).orderByValue()
+                if (after != null) q = q.endAt(after.xp.toDouble(), after.uid)
+                val raw = q.limitToLast(Leaderboard.SIZE).get().await().children.toList()
+                val fresh = raw.filter { it.key != after?.uid }
                 val profiles = coroutineScope {
-                    ids.map { uid -> async { db.getReference("users").child(uid).get().await() } }.awaitAll()
+                    fresh.map { s ->
+                        async { s to db.getReference("users").child(s.key!!).get().await() }
+                    }.awaitAll()
                 }
                 // Intrările rămase din alt oraș (profil mutat) se ignoră.
-                Leaderboard.top(profiles.mapNotNull { parse(it) }, city)
+                val entries = profiles.mapNotNull { (score, profile) ->
+                    parse(profile, (score.value as? Number)?.toInt())
+                        ?.takeIf { it.city.equals(city, ignoreCase = true) }
+                }
+                val last = raw.firstOrNull()
+                Page(
+                    entries = entries,
+                    next = last?.let { s -> (s.value as? Number)?.toInt()?.let { Cursor(it, s.key!!) } },
+                    hasMore = raw.size >= Leaderboard.SIZE
+                )
             }
         }
     } catch (e: Exception) {
-        if (BuildConfig.DEBUG) Log.d("Leaderboard", "load failed", e)
+        if (BuildConfig.DEBUG) Log.d("Leaderboard", "page failed", e)
         null
     }
 }

@@ -4,6 +4,9 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import android.Manifest
@@ -643,7 +646,11 @@ private fun AccountCard(viewModel: DashboardViewModel) {
     }
 }
 
-/** Clasamentul după XP: „Orașul meu” (implicit) și „Toată țara”. Se citește doar când e afișat. */
+/**
+ * Clasamentul după XP: „Orașul meu” (implicit) și „Toată țara”. Se citește doar când e afișat.
+ * Listă cu înălțime fixă: se deschide la tine (cu 3 jucători deasupra și 3 dedesubt) și poți
+ * derula în sus până la primul loc și în jos până la ultimul (paginile se citesc pe rând).
+ */
 @Composable
 private fun LeaderboardCard(viewModel: DashboardViewModel) {
     val gold = colorResource(R.color.gold)
@@ -651,16 +658,79 @@ private fun LeaderboardCard(viewModel: DashboardViewModel) {
     val city = viewModel.activeCity
     var countryWide by rememberSaveable { mutableStateOf(city == null) }
     var entries by remember { mutableStateOf<List<com.denis.shaormafinder.domain.LeaderEntry>?>(null) }
+    var cursor by remember { mutableStateOf<com.denis.shaormafinder.auth.LeaderboardRepository.Cursor?>(null) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var expanded by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
+    var opened by remember { mutableIntStateOf(0) }
     val scope = if (countryWide || city == null) null else city
+    val listState = rememberLazyListState()
+    val coroutines = rememberCoroutineScope()
+
+    // Rândul tău, mereu din datele de pe telefon: numele, poza și XP-ul apar imediat după ce le schimbi.
+    val myEntry = me?.let {
+        com.denis.shaormafinder.domain.LeaderEntry(
+            uid = it.uid,
+            name = viewModel.userName.value,
+            photoUrl = it.photoUrl?.toString(),
+            city = city,
+            xp = viewModel.userPoints.value
+        )
+    }
+    val myPhoto: Any? = viewModel.userImagePath.value?.let { File(it) } ?: me?.photoUrl?.toString()
 
     LaunchedEffect(scope, me?.uid, reload) {
         entries = null
         failed = false
-        val result = com.denis.shaormafinder.auth.LeaderboardRepository.load(scope)
-        if (result == null) failed = true else entries = result
+        cursor = null
+        hasMore = false
+        var list = emptyList<com.denis.shaormafinder.domain.LeaderEntry>()
+        var next: com.denis.shaormafinder.auth.LeaderboardRepository.Cursor? = null
+        var more = true
+        var pages = 0
+        // Citim pagini până te găsim (cel mult câteva), ca lista să se deschidă la locul tău.
+        while (more && pages < com.denis.shaormafinder.domain.Leaderboard.MAX_PAGES_TO_FIND_ME) {
+            val page = com.denis.shaormafinder.auth.LeaderboardRepository.page(scope, next)
+            if (page == null) { failed = true; return@LaunchedEffect }
+            list = com.denis.shaormafinder.domain.Leaderboard.merge(list, page.entries)
+            next = page.next
+            more = page.hasMore
+            pages++
+            if (me == null || list.any { it.uid == me?.uid }) break
+        }
+        entries = list
+        cursor = next
+        hasMore = more
+        opened++
+    }
+
+    fun loadMore() {
+        val from = cursor ?: return
+        if (loadingMore || !hasMore) return
+        loadingMore = true
+        coroutines.launch {
+            val page = com.denis.shaormafinder.auth.LeaderboardRepository.page(scope, from)
+            if (page != null) {
+                entries = com.denis.shaormafinder.domain.Leaderboard.merge(entries.orEmpty(), page.entries)
+                cursor = page.next
+                hasMore = page.hasMore
+            }
+            loadingMore = false
+        }
+    }
+
+    val shown = entries?.let { com.denis.shaormafinder.domain.Leaderboard.withMe(it, myEntry, complete = !hasMore) }
+    val myIndex = shown?.indexOfFirst { it.uid == me?.uid }?.takeIf { it >= 0 }
+
+    // La deschidere (și la schimbarea tabului): lista pornește cu 3 jucători deasupra ta.
+    LaunchedEffect(opened) {
+        if (opened > 0) listState.scrollToItem(com.denis.shaormafinder.domain.Leaderboard.firstShown(myIndex))
+    }
+    // Aproape de capătul de jos: citim pagina următoare.
+    LaunchedEffect(listState, shown?.size, hasMore) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last -> if (shown != null && last >= shown.size - 5) loadMore() }
     }
 
     Card(
@@ -672,41 +742,45 @@ private fun LeaderboardCard(viewModel: DashboardViewModel) {
             Text("Clasament", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LeaderTab(if (city != null) "Orașul meu" else "Orașul meu", selected = !countryWide && city != null, enabled = city != null) {
-                    countryWide = false; expanded = false
+                LeaderTab("Orașul meu", selected = !countryWide && city != null, enabled = city != null) {
+                    countryWide = false
                 }
                 LeaderTab("Toată țara", selected = countryWide || city == null, enabled = true) {
-                    countryWide = true; expanded = false
+                    countryWide = true
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
 
-            val list = entries
             when {
                 failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text("Nu am putut încărca clasamentul.", color = Color.Gray, fontSize = 13.sp)
                     TextButton(onClick = { reload++ }) { Text("Reîncearcă", color = gold) }
                 }
-                list == null -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                shown == null -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = gold, modifier = Modifier.size(28.dp))
                 }
-                list.isEmpty() -> Text(
+                shown.isEmpty() -> Text(
                     if (scope != null) "Încă nu e nimeni din ${scope} în clasament. Fii primul!" else "Încă nu e nimeni în clasament. Fii primul!",
                     color = Color.Gray, fontSize = 13.sp
                 )
-                else -> {
-                    val shown = if (expanded) list else list.take(10)
-                    shown.forEachIndexed { index, entry ->
+                else -> LazyColumn(
+                    state = listState,
+                    // Înălțime fixă (cam 7 rânduri): cardul nu se lungește oricât de mare e clasamentul.
+                    modifier = Modifier.fillMaxWidth().heightIn(max = LEADER_ROW_HEIGHT * 7)
+                ) {
+                    itemsIndexed(shown, key = { _, entry -> entry.uid }) { index, entry ->
+                        val isMe = entry.uid == me?.uid
                         LeaderRow(
                             position = index + 1,
                             entry = entry,
-                            isMe = entry.uid == me?.uid,
+                            photo = if (isMe) myPhoto ?: entry.photoUrl else entry.photoUrl,
+                            isMe = isMe,
                             rank = com.denis.shaormafinder.domain.Leaderboard.visibleRank(entry.xp, viewModel.userPoints.value)
                         )
                     }
-                    if (list.size > 10) {
-                        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (expanded) "Arată mai puțin" else "Vezi toți (${list.size})", color = gold)
+                    if (loadingMore) item {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = gold, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         }
                     }
                 }
@@ -714,17 +788,24 @@ private fun LeaderboardCard(viewModel: DashboardViewModel) {
 
             val hint = when {
                 me == null -> "Conectează-te ca să apari în clasament."
-                list != null && list.isNotEmpty() && com.denis.shaormafinder.domain.Leaderboard.positionOf(me?.uid, list) == null ->
-                    "Nu ești încă în primii ${com.denis.shaormafinder.domain.Leaderboard.SIZE}. Mai adună XP!"
+                shown != null && shown.isNotEmpty() && myIndex == null ->
+                    "Nu ești încă în primii ${shown.size}. Mai adună XP!"
                 else -> null
             }
             if (hint != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(hint, color = Color.Gray, fontSize = 12.sp)
+            } else if (myIndex != null && shown.orEmpty().size > 7) {
+                TextButton(
+                    onClick = { coroutines.launch { listState.animateScrollToItem(com.denis.shaormafinder.domain.Leaderboard.firstShown(myIndex)) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Arată-mă pe mine (locul ${myIndex + 1})", color = gold, fontSize = 13.sp) }
             }
         }
     }
 }
+
+private val LEADER_ROW_HEIGHT = 50.dp
 
 @Composable
 private fun LeaderTab(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -746,14 +827,15 @@ private fun LeaderTab(label: String, selected: Boolean, enabled: Boolean, onClic
 }
 
 @Composable
-private fun LeaderRow(position: Int, entry: com.denis.shaormafinder.domain.LeaderEntry, isMe: Boolean, rank: String) {
+private fun LeaderRow(position: Int, entry: com.denis.shaormafinder.domain.LeaderEntry, photo: Any?, isMe: Boolean, rank: String) {
     val gold = colorResource(R.color.gold)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
+            .height(LEADER_ROW_HEIGHT)
             .background(if (isMe) gold.copy(alpha = 0.15f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -770,7 +852,7 @@ private fun LeaderRow(position: Int, entry: com.denis.shaormafinder.domain.Leade
         ) {
             // Fără poză Google (sau până se încarcă): aceeași imagine implicită ca în profil.
             AsyncImage(
-                model = entry.photoUrl?.takeIf { it.isNotBlank() } ?: R.drawable.profile,
+                model = photo?.takeIf { it !is String || it.isNotBlank() } ?: R.drawable.profile,
                 placeholder = painterResource(R.drawable.profile),
                 error = painterResource(R.drawable.profile),
                 contentDescription = null,

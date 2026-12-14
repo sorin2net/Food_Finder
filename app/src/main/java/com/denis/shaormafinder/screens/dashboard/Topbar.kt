@@ -1,5 +1,6 @@
 package com.denis.shaormafinder.screens.dashboard
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -62,34 +63,23 @@ fun TopBar(
     ) {
         val (title1, title2, profile, box) = createRefs()
 
-        if (userImagePath != null) {
-            AsyncImage(
-                model = File(userImagePath),
-                contentDescription = "Poza de profil",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .size(60.dp)
-                    .clip(CircleShape)
-                    .constrainAs(profile) {
-                        top.linkTo(parent.top)
-                        end.linkTo(parent.end)
-                    }
-            )
-        } else {
-            Image(
-                painter = painterResource(R.drawable.profile),
-                contentDescription = "Poza de profil implicită",
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-                    .size(60.dp)
-                    .clip(CircleShape)
-                    .constrainAs(profile) {
-                        top.linkTo(parent.top)
-                        end.linkTo(parent.end)
-                    }
-            )
-        }
+        // Aceeași ordine ca în Profil: poza aleasă în aplicație, apoi poza contului Google, apoi cea implicită.
+        val account = com.denis.shaormafinder.auth.AccountManager.user.collectAsState().value
+        AsyncImage(
+            model = userImagePath?.let { File(it) } ?: account?.photoUrl?.toString() ?: R.drawable.profile,
+            placeholder = painterResource(R.drawable.profile),
+            error = painterResource(R.drawable.profile),
+            contentDescription = "Poza de profil",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+                .size(60.dp)
+                .clip(CircleShape)
+                .constrainAs(profile) {
+                    top.linkTo(parent.top)
+                    end.linkTo(parent.end)
+                }
+        )
 
         Text(
             text = "$greetingText, $userName",
