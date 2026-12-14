@@ -72,7 +72,9 @@ fun ReviewsSection(
     isAdmin: Boolean = false,
     // Utilizatorii blocați de tine pe acest telefon: nu le arătăm recenziile și răspunsurile.
     blocked: Set<String> = emptySet(),
-    onBlock: (String) -> Unit = {}
+    onBlock: (String) -> Unit = {},
+    // Prima recenzie la acest local: dă XP și întoarce câte puncte (0 dacă nu).
+    onFirstReview: (String) -> Int = { 0 }
 ) {
     val context = LocalContext.current
     // Editorul (recenzie nouă sau modificarea celei existente) și confirmarea ștergerii.
@@ -153,8 +155,11 @@ fun ReviewsSection(
     fun save(stars: Int, text: String) {
         val uid = myUid ?: return
         busy = true
+        val isNew = mine == null
         scope.launch {
-            val ok = applyResult(ReviewsRepository.save(storePath, uid, stars, text), "Recenzia a fost salvată.")
+            val result = ReviewsRepository.save(storePath, uid, stars, text)
+            val xp = if (isNew && result is ReviewsRepository.WriteResult.Done) onFirstReview(storePath) else 0
+            val ok = applyResult(result, if (xp > 0) "Recenzia a fost salvată. +$xp XP" else "Recenzia a fost salvată.")
             if (ok) editing = false
             busy = false
         }

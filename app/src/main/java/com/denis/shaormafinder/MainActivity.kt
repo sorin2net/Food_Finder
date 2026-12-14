@@ -319,7 +319,8 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                     signIn = { dashboardViewModel.signInWithGoogle(it) },
                     isAdmin = dashboardViewModel.isAdmin,
                     blockedUsers = dashboardViewModel.blockedUsers,
-                    onBlockUser = { dashboardViewModel.blockUser(it) }
+                    onBlockUser = { dashboardViewModel.blockUser(it) },
+                    onFirstReview = { dashboardViewModel.onFirstReview(it) }
                 )
             } else {
                 // Datele încă nu s-au încărcat (ex: după repornirea aplicației): arătăm măcar harta.

@@ -14,6 +14,7 @@ object Xp {
         STORE_OPENED(2, 5, "Deschizi un local"),
         FAVORITE_ADDED(5, null, "Adaugi un local la favorite"),
         WHEEL_SPIN(3, 1, "Învârți roata"),
+        REVIEW_WRITTEN(10, 3, "Scrii prima recenzie la un local"),
         REWARDED_AD(25, 4, "Te uiți la o reclamă din Suport")
     }
 
@@ -61,8 +62,16 @@ object Xp {
      * today: data de azi ("2026-12-10"); ziua se resetează automat la o dată nouă.
      * id: localul (pentru STORE_OPENED și FAVORITE_ADDED).
      * everFavorited: localurile care au dat deja XP la favorite (o singură dată pe local, oricând).
+     * everReviewed: localurile care au dat deja XP pentru recenzie (o singură dată pe local, chiar dacă o ștergi și o scrii iar).
      */
-    fun grant(day: Day, source: Source, today: String, id: String? = null, everFavorited: Set<String> = emptySet()): Grant {
+    fun grant(
+        day: Day,
+        source: Source,
+        today: String,
+        id: String? = null,
+        everFavorited: Set<String> = emptySet(),
+        everReviewed: Set<String> = emptySet()
+    ): Grant {
         val current = if (day.date == today) day else Day(date = today)
         val used = current.counts[source.name] ?: 0
         if (source.dailyLimit != null && used >= source.dailyLimit) return Grant(0, current)
@@ -75,6 +84,10 @@ object Xp {
             Source.FAVORITE_ADDED -> {
                 val key = id ?: return Grant(0, current)
                 if (key in everFavorited) return Grant(0, current)
+            }
+            Source.REVIEW_WRITTEN -> {
+                val key = id ?: return Grant(0, current)
+                if (key in everReviewed) return Grant(0, current)
             }
             else -> {}
         }

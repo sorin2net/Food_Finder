@@ -232,6 +232,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     var userPoints = mutableStateOf(0)
 
+    // O singură sincronizare odată: la schimbarea contului, două în paralel ar număra greșit XP-ul.
+    // Declarat înainte de init, care pornește deja o sincronizare.
+    private val syncLock = kotlinx.coroutines.sync.Mutex()
+
     init {
         loadUserData()
         loadFavorites()
@@ -300,13 +304,28 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { syncCloudProfileNow(force) }
     }
 
-    private suspend fun syncCloudProfileNow(force: Boolean) {
-        val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, profileCity, force)
-        if (merged != null && merged > userPoints.value) {
-            userPoints.value = merged
-            userManager.savePoints(merged)
+    private suspend fun syncCloudProfileNow(force: Boolean) = syncLock.withLock {
+        val start = userPoints.value
+        val (owner, ownerXp) = userManager.getXpOwner()
+        val synced = com.denis.shaormafinder.auth.CloudProfile.sync(start, userName.value, profileCity, force, owner, ownerXp)
+            ?: return@withLock
+        // XP câștigat cât a durat sincronizarea se adaugă peste; la schimbarea contului XP-ul poate și scădea.
+        val now = synced.xp + (userPoints.value - start)
+        if (now != userPoints.value) {
+            userPoints.value = now
+            userManager.savePoints(now)
         }
+        userManager.saveXpOwner(synced.uid, now)
     }
+
+    /** Contul a fost șters: XP-ul de pe telefon rămâne și trece la următorul cont cu care te conectezi. */
+    fun onAccountDeleted() = userManager.clearXpOwner()
+
+    /**
+     * Ai scris prima ta recenzie la acest local (nu și o modificare): XP, o singură dată pe local.
+     * Întoarce câte puncte s-au dat (0 dacă localul a mai dat sau s-a atins limita zilei).
+     */
+    fun onFirstReview(storePath: String): Int = award(com.denis.shaormafinder.domain.Xp.Source.REVIEW_WRITTEN, storePath)
 
     /**
      * Conectarea cu Google, din Profil sau din recenzii. Numele implicit e înlocuit cu numele contului Google
@@ -330,9 +349,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val favorites = favoriteStoreIds.toSet()
         val grant = com.denis.shaormafinder.domain.Xp.grant(
             userManager.getXpDay(), source, today(), id,
-            everFavorited = if (source == com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED) userManager.getFavoritedForXp(favorites - (id ?: "")) else emptySet()
+            everFavorited = if (source == com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED) userManager.getFavoritedForXp(favorites - (id ?: "")) else emptySet(),
+            everReviewed = if (source == com.denis.shaormafinder.domain.Xp.Source.REVIEW_WRITTEN) userManager.getReviewedForXp() else emptySet()
         )
         userManager.saveXpDay(grant.day)
+        if (grant.points > 0 && source == com.denis.shaormafinder.domain.Xp.Source.REVIEW_WRITTEN && id != null) {
+            userManager.addReviewedForXp(id)
+        }
         if (grant.points > 0 && source == com.denis.shaormafinder.domain.Xp.Source.FAVORITE_ADDED && id != null) {
             userManager.addFavoritedForXp(id, favorites)
         }

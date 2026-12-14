@@ -61,6 +61,26 @@ class UserManager(private val context: Context) {
         sharedPreferences.edit { putStringSet("xp_favorited", set) }
     }
 
+    /** Localurile care au dat deja XP pentru recenzie (o singură dată pe local). */
+    fun getReviewedForXp(): Set<String> = sharedPreferences.getStringSet("xp_reviewed", emptySet()).orEmpty().toSet()
+
+    fun addReviewedForXp(key: String) {
+        sharedPreferences.edit { putStringSet("xp_reviewed", getReviewedForXp() + key) }
+    }
+
+    // Contul cu care s-a sincronizat ultima dată XP-ul de pe telefon și cât era XP-ul atunci (vezi CloudXp.localForAccount).
+    fun getXpOwner(): Pair<String?, Int> =
+        sharedPreferences.getString("xp_owner", null) to sharedPreferences.getInt("xp_owner_points", 0)
+
+    fun saveXpOwner(uid: String, points: Int) {
+        sharedPreferences.edit { putString("xp_owner", uid); putInt("xp_owner_points", points) }
+    }
+
+    /** După ștergerea contului: XP-ul rămas pe telefon nu mai e al nimănui și trece la contul următor. */
+    fun clearXpOwner() {
+        sharedPreferences.edit { remove("xp_owner"); remove("xp_owner_points") }
+    }
+
     fun saveImagePath(path: String) {
         sharedPreferences.edit { putString("user_image_path", path) }
     }

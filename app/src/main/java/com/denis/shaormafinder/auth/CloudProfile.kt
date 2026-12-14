@@ -20,11 +20,22 @@ object CloudProfile {
         if (BuildConfig.DEBUG) Log.d("CloudProfile", msg, e)
     }
 
+    /** Rezultatul unei sincronizări: XP-ul de păstrat pe telefon și contul cu care s-a făcut. */
+    data class Synced(val xp: Int, val uid: String)
+
     /**
      * Citește XP-ul din cont, scrie profilul și întoarce XP-ul de păstrat pe telefon
      * (cel mai mare dintre cel local și cel din cont). Null dacă nu e cont sau nu e internet.
+     * owner, ownerXp: contul cu care s-a sincronizat ultima dată telefonul (vezi CloudXp.localForAccount).
      */
-    suspend fun sync(localXp: Int, name: String, city: String?, force: Boolean = false): Int? {
+    suspend fun sync(
+        phoneXp: Int,
+        name: String,
+        city: String?,
+        force: Boolean = false,
+        owner: String? = null,
+        ownerXp: Int = 0
+    ): Synced? {
         val user = FirebaseAuth.getInstance().currentUser ?: return null
         val now = System.currentTimeMillis()
         if (!force && now - lastWriteAt < CloudXp.MIN_INTERVAL_MS) return null
@@ -33,6 +44,7 @@ object CloudProfile {
             val profile = root.child("users").child(user.uid).get().await()
             val cloudXp = (profile.child("xp").value as? Number)?.toInt()
             val cloudCity = profile.child("city").value as? String
+            val localXp = CloudXp.localForAccount(phoneXp, owner, ownerXp, user.uid, cloudXp)
             val upload = CloudXp.toUpload(localXp, cloudXp)
             val p = "users/${user.uid}"
             val values = mutableMapOf<String, Any?>(
@@ -52,8 +64,8 @@ object CloudProfile {
             if (oldKey != null && oldKey != newKey) values["leaderboard/$oldKey/${user.uid}"] = null
             root.updateChildren(values).await()
             lastWriteAt = now
-            log("synced local=$localXp cloud=$cloudXp uploaded=$upload city=$newKey")
-            CloudXp.merged(localXp, cloudXp)
+            log("synced phone=$phoneXp local=$localXp cloud=$cloudXp uploaded=$upload city=$newKey")
+            Synced(CloudXp.merged(localXp, cloudXp), user.uid)
         } catch (e: Exception) {
             log("sync failed", e)
             null

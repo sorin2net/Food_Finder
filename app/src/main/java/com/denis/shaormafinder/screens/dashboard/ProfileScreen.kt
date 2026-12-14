@@ -669,7 +669,10 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                         busy = true
                         scope.launch {
                             val message = when (com.denis.shaormafinder.auth.AccountManager.deleteAccount(act)) {
-                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Deleted -> "Contul a fost șters."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Deleted -> {
+                                    viewModel.onAccountDeleted()
+                                    "Contul a fost șters."
+                                }
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.Cancelled -> "Ștergerea a fost anulată. Contul a rămas neatins."
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.WrongAccount -> "Alege același cont Google ca să-l ștergi. Nu s-a șters nimic."
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Verifică internetul și încearcă din nou."

@@ -56,4 +56,21 @@ class XpTest {
         assertEquals(0, Xp.grant(day, Source.REWARDED_AD, today).points)
         assertEquals(4, Xp.adsLeftToday(day, "2026-12-11"))
     }
+
+    @Test
+    fun reviewXpOncePerStoreAndThreePerDay() {
+        val today = "2026-12-14"
+        var day = Xp.Day()
+        val first = Xp.grant(day, Source.REVIEW_WRITTEN, today, "iasi/s1")
+        assertEquals(10, first.points)
+        day = first.day
+        // Același local, deja răsplătit (chiar dacă recenzia a fost ștearsă și scrisă din nou).
+        assertEquals(0, Xp.grant(day, Source.REVIEW_WRITTEN, today, "iasi/s1", everReviewed = setOf("iasi/s1")).points)
+        // Fără local nu se dă nimic.
+        assertEquals(0, Xp.grant(day, Source.REVIEW_WRITTEN, today, null).points)
+        day = Xp.grant(day, Source.REVIEW_WRITTEN, today, "iasi/s2").day
+        day = Xp.grant(day, Source.REVIEW_WRITTEN, today, "iasi/s3").day
+        assertEquals(0, Xp.grant(day, Source.REVIEW_WRITTEN, today, "iasi/s4").points)
+        assertEquals(10, Xp.grant(day, Source.REVIEW_WRITTEN, "2026-12-15", "iasi/s4").points)
+    }
 }
