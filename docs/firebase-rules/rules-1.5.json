@@ -78,7 +78,7 @@
         ],
         "$uid": {
           ".read": true,
-          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('banned/' + auth.uid).exists())",
+          ".write": "auth != null && auth.uid === $uid && (!newData.exists() || !root.child('banned/' + auth.uid).exists()) && newData.parent().parent().parent().child('reviewStats/' + $store + '/count').val() === (root.child('reviewStats/' + $store + '/count').exists() ? root.child('reviewStats/' + $store + '/count').val() : 0) + (newData.exists() ? 1 : 0) - (data.exists() ? 1 : 0) && newData.parent().parent().parent().child('reviewStats/' + $store + '/sum').val() === (root.child('reviewStats/' + $store + '/sum').exists() ? root.child('reviewStats/' + $store + '/sum').val() : 0) + (newData.exists() ? newData.child('stars').val() : 0) - (data.exists() ? data.child('stars').val() : 0)",
           ".validate": "newData.hasChildren(['stars', 'text', 'createdAt', 'updatedAt', 'name', 'xp']) && root.child('Stores/' + $store).exists() && newData.parent().parent().parent().child('rateLimits/' + $uid).val() === now && (!root.child('rateLimits/' + $uid).exists() || now - root.child('rateLimits/' + $uid).val() >= 10000) && newData.parent().parent().parent().child('userReviews/' + $uid + '/' + $store).val() === true",
           "stars": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
@@ -104,6 +104,22 @@
           "$other": {
             ".validate": false
           }
+        }
+      }
+    },
+    "reviewStats": {
+      "$store": {
+        ".read": true,
+        ".write": "auth != null && newData.exists()",
+        ".validate": "newData.hasChildren(['count', 'sum']) && root.child('Stores/' + $store).exists() && newData.child('count').val() === (data.child('count').exists() ? data.child('count').val() : 0) + (newData.parent().parent().child('reviews/' + $store + '/' + auth.uid).exists() ? 1 : 0) - (root.child('reviews/' + $store + '/' + auth.uid).exists() ? 1 : 0) && newData.child('sum').val() === (data.child('sum').exists() ? data.child('sum').val() : 0) + (newData.parent().parent().child('reviews/' + $store + '/' + auth.uid).exists() ? newData.parent().parent().child('reviews/' + $store + '/' + auth.uid).child('stars').val() : 0) - (root.child('reviews/' + $store + '/' + auth.uid).exists() ? root.child('reviews/' + $store + '/' + auth.uid).child('stars').val() : 0)",
+        "count": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 === 0"
+        },
+        "sum": {
+          ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= newData.parent().child('count').val() && newData.val() <= newData.parent().child('count').val() * 5"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
