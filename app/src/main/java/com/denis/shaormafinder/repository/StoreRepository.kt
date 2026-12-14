@@ -21,9 +21,6 @@ class StoreRepository(
 ) {
     private val firebaseDatabase = FirebaseDatabase.getInstance()
 
-    private var lastRefreshTime = 0L
-    private val MIN_REFRESH_INTERVAL = 300_000L // 5 minute
-
     /** Ultima încercare (reușită sau nu) per oraș, ca să nu repetăm cererile la fiecare revenire în aplicație. */
     private val lastCityAttempt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -59,8 +56,7 @@ class StoreRepository(
 
     /**
      * Lista de orașe ("Cities"), descărcată cel mult o dată la 12 ore (are câteva sute de bytes).
-     * Dacă nodul nu există sau nu poate fi citit, rămâne lista salvată; o listă goală
-     * înseamnă că aplicația folosește nodul vechi "Stores".
+     * Dacă nodul nu există sau nu poate fi citit, rămâne lista salvată.
      */
     suspend fun loadCityIndex(): List<Cities.CityInfo> = withContext(Dispatchers.IO) {
         if (isCacheValid(CACHE_KEY_CITIES)) return@withContext cachedCityIndex()
@@ -79,7 +75,7 @@ class StoreRepository(
 
     /**
      * Descarcă doar orașele cerute și doar dacă datele lor au peste 12 ore.
-     * La final șterge de pe telefon orașele care nu mai există în listă (și datele din nodul vechi).
+     * La final șterge de pe telefon orașele care nu mai există în listă (și datele rămase din versiunile vechi).
      * Întoarce true dacă s-au descărcat date noi.
      */
     suspend fun refreshCities(slugs: List<String>, index: List<Cities.CityInfo>): Boolean = withContext(Dispatchers.IO) {
@@ -109,37 +105,6 @@ class StoreRepository(
             cacheMetadataDao.deleteMetadata(CACHE_KEY_STORES)
         }
         updated
-    }
-
-    /**
-     * Varianta veche (v1.1): tot nodul "Stores". Folosită doar cât timp nodul "Cities" lipsește.
-     * Întoarce true dacă s-au descărcat date noi.
-     */
-    suspend fun refreshStores(): Boolean = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        // Protecție la apeluri repetate (ex: utilizatorul intră/iese des din aplicație).
-        if (now - lastRefreshTime < MIN_REFRESH_INTERVAL) return@withContext false
-
-        try {
-            if (isCacheValid()) return@withContext false
-            lastRefreshTime = now
-
-            val snapshot = withTimeoutOrNull(15000L) {
-                firebaseDatabase.getReference("Stores").get().await()
-            }
-            if (snapshot == null || !snapshot.exists()) return@withContext false
-
-            val freshStores = parseChildren(snapshot)
-            if (freshStores.isEmpty()) return@withContext false
-
-            storeDao.replaceAll(freshStores)
-            markFresh(CACHE_KEY_STORES, freshStores.size)
-            true
-        } catch (e: Exception) {
-            lastRefreshTime = 0L
-            com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().recordException(e)
-            false
-        }
     }
 
     private fun parseChildren(snapshot: DataSnapshot): List<StoreModel> =

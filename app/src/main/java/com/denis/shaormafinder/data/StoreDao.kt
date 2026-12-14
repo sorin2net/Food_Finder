@@ -71,10 +71,4 @@ interface StoreDao {
         insertAll(stores)
     }
 
-    /** Înlocuiește tot conținutul tabelei (șterge ce nu mai există în Firebase). */
-    @Transaction
-    suspend fun replaceAll(stores: List<StoreModel>) {
-        deleteAll()
-        insertAll(stores)
-    }
 }

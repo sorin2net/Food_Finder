@@ -160,7 +160,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     var citySelection by mutableStateOf(Cities.decode(cityPrefs.getString("selection", null)))
         private set
 
-    /** Lista de orașe din Firebase ("Cities"). Goală = aplicația folosește încă nodul vechi "Stores". */
+    /** Lista de orașe din Firebase ("Cities"). Goală până la prima descărcare reușită. */
     var cityIndex by mutableStateOf(storeRepository.cachedCityIndex())
         private set
 
@@ -529,7 +529,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 withContext(Dispatchers.IO) {
                     val storesUpdated = if (index.isEmpty()) {
-                        storeRepository.refreshStores()
+                        false
                     } else {
                         val slugs = Cities.slugsToLoad(selection, index, location?.latitude, location?.longitude, permission)
                         if (selection == Cities.Selection.NearMe && location != null) {

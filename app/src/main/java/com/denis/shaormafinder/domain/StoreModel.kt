@@ -58,7 +58,7 @@ data class StoreModel(
      * Dacă lipsește, se folosește câmpul Hours (același program în fiecare zi).
      */
     var Schedule: Map<String, String> = emptyMap(),
-    /** v1.2: orașul din Firebase "StoresByCity/<CityKey>" din care a venit localul (gol = nodul vechi "Stores"). */
+    /** v1.2: orașul din Firebase "StoresByCity/<CityKey>" din care a venit localul. */
     var CityKey: String = ""
 ) : Serializable {
 
