@@ -1,0 +1,58 @@
+package com.denis.shaormafinder.domain
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** O recenzie, așa cum e salvată în reviews/{local}/{uid}. Numele, poza și XP-ul sunt copiate din profil la scriere. */
+data class Review(
+    val uid: String,
+    val name: String,
+    val photoUrl: String?,
+    val xp: Int,
+    val stars: Int,
+    val text: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+/** Media unui local, din reviewStats/{local}: câte recenzii și suma stelelor. */
+data class ReviewStats(val count: Int, val sum: Int) {
+    val average: Double? get() = if (count > 0) sum.toDouble() / count else null
+}
+
+/** Reguli de afișare pentru recenzii. Fără cod Android, ca să poată fi testate. */
+object Reviews {
+    /** Câte recenzii pe o pagină. */
+    const val PAGE = 10
+
+    /** „4,3” (o zecimală, cu virgulă), sau null dacă nu sunt recenzii. */
+    fun averageLabel(stats: ReviewStats?): String? =
+        stats?.average?.let { String.format(Locale.ROOT, "%.1f", it).replace('.', ',') }
+
+    /** „1 recenzie”, „5 recenzii”, „20 de recenzii”, „101 recenzii” (regula din română pentru „de”). */
+    fun countLabel(n: Int): String = when {
+        n == 1 -> "1 recenzie"
+        n < 20 || n % 100 in 1..19 -> "$n recenzii"
+        else -> "$n de recenzii"
+    }
+
+    /** Câte stele pline arată media (rotunjit la cea mai apropiată stea). */
+    fun fullStars(stats: ReviewStats?): Int = stats?.average?.let { Math.round(it).toInt().coerceIn(0, 5) } ?: 0
+
+    /**
+     * Ce arătăm dintr-o pagină: fără recenziile ascunse de admin și fără a ta
+     * (a ta apare separat, deasupra listei).
+     */
+    fun visible(page: List<Review>, hidden: Set<String>, myUid: String?): List<Review> =
+        page.filter { it.uid !in hidden && it.uid != myUid && it.stars in 1..5 }
+
+    /** „14 dec. 2026, 13:05”, în ora României. */
+    fun dateLabel(millis: Long, zone: TimeZone = TimeZone.getTimeZone("Europe/Bucharest")): String {
+        val months = arrayOf("ian.", "feb.", "mar.", "apr.", "mai", "iun.", "iul.", "aug.", "sept.", "oct.", "nov.", "dec.")
+        val cal = java.util.Calendar.getInstance(zone).apply { timeInMillis = millis }
+        val time = SimpleDateFormat("HH:mm", Locale.ROOT).apply { timeZone = zone }.format(Date(millis))
+        return "${cal.get(java.util.Calendar.DAY_OF_MONTH)} ${months[cal.get(java.util.Calendar.MONTH)]} ${cal.get(java.util.Calendar.YEAR)}, $time"
+    }
+}

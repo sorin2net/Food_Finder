@@ -1,0 +1,52 @@
+package com.denis.shaormafinder
+
+import com.denis.shaormafinder.domain.Review
+import com.denis.shaormafinder.domain.ReviewStats
+import com.denis.shaormafinder.domain.Reviews
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.util.TimeZone
+
+class ReviewsTest {
+    private fun r(uid: String, stars: Int = 4) = Review(uid, uid, null, 0, stars, "", 0, 0)
+
+    @Test
+    fun averageWithOneDecimalAndComma() {
+        assertEquals("4,3", Reviews.averageLabel(ReviewStats(3, 13)))
+        assertEquals("5,0", Reviews.averageLabel(ReviewStats(1, 5)))
+        assertNull(Reviews.averageLabel(ReviewStats(0, 0)))
+        assertNull(Reviews.averageLabel(null))
+    }
+
+    @Test
+    fun fullStarsRounded() {
+        assertEquals(4, Reviews.fullStars(ReviewStats(3, 13)))
+        assertEquals(5, Reviews.fullStars(ReviewStats(2, 9)))
+        assertEquals(0, Reviews.fullStars(null))
+    }
+
+    @Test
+    fun romanianCountWords() {
+        assertEquals("1 recenzie", Reviews.countLabel(1))
+        assertEquals("5 recenzii", Reviews.countLabel(5))
+        assertEquals("19 recenzii", Reviews.countLabel(19))
+        assertEquals("20 de recenzii", Reviews.countLabel(20))
+        assertEquals("101 recenzii", Reviews.countLabel(101))
+        assertEquals("120 de recenzii", Reviews.countLabel(120))
+    }
+
+    @Test
+    fun hiddenAndMineAreNotInTheList() {
+        val page = listOf(r("a"), r("me"), r("spam"), r("broken", stars = 9), r("b"))
+        assertEquals(listOf("a", "b"), Reviews.visible(page, setOf("spam"), "me").map { it.uid })
+        assertEquals(listOf("a", "me", "spam", "b"), Reviews.visible(page, emptySet(), null).map { it.uid })
+    }
+
+    @Test
+    fun dateInRomanianTime() {
+        // 14.12.2026 11:05 UTC = 13:05 în România (iarna, UTC+2).
+        val millis = 1797246300000L
+        assertEquals("14 dec. 2026, 13:05", Reviews.dateLabel(millis, TimeZone.getTimeZone("Europe/Bucharest")))
+    }
+}

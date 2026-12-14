@@ -20,13 +20,13 @@ Documentul spune tot ce trebuie știut ca să facem recenziile fără să mai c�
 - Nu se afișează niciodată ratinguri sau recenzii de pe Google.
 
 ## Modelul de date propus (Realtime Database)
-- `reviews/{storeKey}/{uid}` = `{ stars: 1..5, text: max 500, createdAt, updatedAt, name, photoUrl, xp }`
+- `reviews/{local}/{uid}` = `{ stars: 1..5, text: max 500, createdAt, updatedAt, name, photoUrl, xp }`
   - Cheia e uid-ul, deci o singură recenzie pe local de utilizator (o poți edita sau șterge).
   - `name`, `photoUrl`, `xp` copiate din profil la scriere, ca lista să se citească dintr-o singură cerere. Regula verifică că sunt egale cu `users/{uid}`.
-- `reviewStats/{storeKey}` = `{ count, sum }` pentru medie. Fără server nu se poate actualiza sigur de către alții. Variante:
+- `reviewStats/{local}` = `{ count, sum }` pentru medie. Fără server nu se poate actualiza sigur de către alții. Variante:
   1. Media se calculează în aplicație din recenziile citite (simplu, sigur; costă o citire a recenziilor localului când deschizi ecranul). Recomandat la început.
   2. Mai târziu, dacă trebuie media în liste: `reviewStats` actualizat în aceeași operație cu recenzia, cu regulă care verifică `count` și `sum` față de valorile vechi (+1 / -1 și diferența de stele). Fragil, de testat atent.
-- `replies/{storeKey}/{reviewUid}/{replyId}` = `{ uid, name, text: max 300, createdAt }`.
+- `replies/{local}/{reviewUid}/{replyId}` = `{ uid, name, text: max 300, createdAt }`.
 - `reports/{reportId}` = `{ storeKey, reviewUid, replyId?, reporterUid, reason, createdAt }`. Doar creare pentru utilizatori conectați; citire doar pentru admin.
 - `admins/{uid}` = true. Se adaugă manual din consolă (contul utilizatorului). Niciodată scris din aplicație.
 - `banned/{uid}` = true. Scris doar de admin; regulile refuză recenzii și răspunsuri de la uid-urile blocate.
@@ -38,7 +38,7 @@ Documentul spune tot ce trebuie știut ca să facem recenziile fără să mai c�
 - `$store` trebuie să existe în `StoresByCity` (sau validare de format a cheii), ca să nu se poată crea noduri la întâmplare.
 - Citire: `reviews/$store` public, dar doar ca interogare limitată (de exemplu `orderByChild('updatedAt')` cu `limitToLast <= 50`), ca la clasament.
 - `reports`: `.write` doar creare (`!data.exists()`), `.read` doar admin.
-- Ștergerea contului (`CloudProfile.delete`) trebuie să șteargă și recenziile și răspunsurile utilizatorului. Fără server nu putem căuta în toate localurile: ținem un index `userReviews/{uid}/{storeKey} = true` scris odată cu recenzia, și ștergem după el.
+- Ștergerea contului (`CloudProfile.delete`) trebuie să șteargă și recenziile și răspunsurile utilizatorului. Fără server nu putem căuta în toate localurile: ținem un index `userReviews/{uid}/{local} = true` scris odată cu recenzia, și ștergem după el.
 
 ## Costuri pe Spark
 - Recenziile unui local: zeci de recenzii x ~0,5 KB, citite doar când deschizi ecranul localului. Neglijabil față de 10 GB pe lună.
@@ -74,21 +74,29 @@ Documentul spune tot ce trebuie știut ca să facem recenziile fără să mai c�
 - Media stelelor în listele de localuri (vezi varianta 2 de la `reviewStats`).
 
 ## Pasul 1 făcut (14.12.2026): modelul și regulile, testate local
-Regulile sunt în `docs/firebase-rules/rules-1.5.json` (cele din 1.4 plus nodurile de mai jos). NU sunt publicate. Se testează pe emulatorul local Firebase, nu pe baza reală: `cd docs/firebase-rules/test`, `npm install` o dată, apoi `npm test` (cere Java 21 sau mai nou: `JAVA_HOME=/c/Users/Denis/.jdks/openjdk-24`). Rezultat: vezi mai jos (69 de teste).
+Regulile sunt în `docs/firebase-rules/rules-1.5.json` (cele din 1.4 plus nodurile de mai jos). NU sunt publicate. Se testează pe emulatorul local Firebase, nu pe baza reală: `cd docs/firebase-rules/test`, `npm install` o dată, apoi `npm test` (cere Java 21 sau mai nou: `JAVA_HOME=/c/Users/Denis/.jdks/openjdk-24`). Rezultat: vezi mai jos (69 de teste). Fișierul de reguli nu se scrie de mână: se generează din `rules-1.4.json` cu `node gen-rules.mjs` (în același dosar).
 
 Modelul final (diferă puțin de propunerea de mai sus):
-- Cheia localului e cheia din nodul `Stores` (unică în toată țara; cheile din `StoresByCity` se repetă între orașe, de ex. `store_31`). Regula cere ca `Stores/{storeKey}` să existe.
-- `reviews/{storeKey}/{uid}` = `stars` (întreg 1..5), `text` (max 500, poate fi gol), `createdAt`, `updatedAt`, `name`, `xp`, `photoUrl` (opțional). Numele, XP-ul și poza trebuie să fie egale cu cele din `users/{uid}` în momentul scrierii. Citire: doar `orderByChild('updatedAt')` cu `limitToLast` de cel mult 50; propria recenzie se poate citi direct.
-- `userReviews/{uid}/{storeKey}` = true: index pentru ștergerea contului. Obligatoriu în aceeași operație cu recenzia; îl citește doar proprietarul.
-- `replies/{storeKey}/{reviewUid}/{replyId}` = `uid`, `name`, `text` (1..300), `createdAt`. Citire publică pe tot localul. Doar autorul își modifică sau șterge răspunsul; autorul recenziei poate șterge tot firul de răspunsuri de sub recenzia lui. Index: `userReplies/{uid}/{storeKey}/{reviewUid}/{replyId}` = true.
-- Ascunderea nu mai e un câmp pe recenzie, ci un nod separat `hidden/{storeKey}/{reviewUid sau replyId}` = true, scris doar de admin, citit de oricine. Așa autorul nu poate „dez-ascunde” recenzia ștergând-o și scriind-o din nou.
-- `reports/{id}` = `storeKey`, `reviewUid`, `replyId` (opțional), `reporterUid`, `reason` (1..200), `createdAt`. Oricine conectat poate crea; doar adminul citește și șterge.
+- Localul e identificat prin oraș și cheie, exact ca în `StoresByCity/{oraș}/{cheie}` (în aplicație: `store.CityKey` și `store.firebaseKey`). Nodul vechi `Stores` e gol în baza reală, deci nu se folosește. Regula cere ca `StoresByCity/{oraș}/{cheie}` să existe. Mai jos, `{local}` înseamnă `{oraș}/{cheie}`.
+- `reviews/{local}/{uid}` = `stars` (întreg 1..5), `text` (max 500, poate fi gol), `createdAt`, `updatedAt`, `name`, `xp`, `photoUrl` (opțional). Numele, XP-ul și poza trebuie să fie egale cu cele din `users/{uid}` în momentul scrierii. Citire: doar `orderByChild('updatedAt')` cu `limitToLast` de cel mult 50; propria recenzie se poate citi direct.
+- `userReviews/{uid}/{local}` = true: index pentru ștergerea contului. Obligatoriu în aceeași operație cu recenzia; îl citește doar proprietarul.
+- `replies/{local}/{reviewUid}/{replyId}` = `uid`, `name`, `text` (1..300), `createdAt`. Citire publică pe tot localul. Doar autorul își modifică sau șterge răspunsul; autorul recenziei poate șterge tot firul de răspunsuri de sub recenzia lui. Index: `userReplies/{uid}/{local}/{reviewUid}/{replyId}` = true.
+- Ascunderea nu mai e un câmp pe recenzie, ci un nod separat `hidden/{local}/{reviewUid sau replyId}` = true, scris doar de admin, citit de oricine. Așa autorul nu poate „dez-ascunde” recenzia ștergând-o și scriind-o din nou.
+- `reports/{id}` = `city`, `storeKey`, `reviewUid`, `replyId` (opțional), `reporterUid`, `reason` (1..200), `createdAt`. Oricine conectat poate crea; doar adminul citește și șterge.
 - `admins/{uid}` = true: adăugat doar din consolă; fiecare își poate citi doar propriul rol. `banned/{uid}` = true: scris doar de admin; cel blocat își vede starea, alții nu. Cine e blocat nu mai poate scrie recenzii sau răspunsuri, dar își poate șterge ce a scris.
 - Limită anti-spam: `rateLimits/{uid}` = momentul ultimei scrieri. Orice recenzie, răspuns sau raport trebuie să-l actualizeze în aceeași operație, iar regula cere cel puțin 10 secunde de la scrierea anterioară. Ștergerile nu au limită.
 - Ștergerea contului: o singură operație cu `users/{uid}`, `leaderboard/{oraș}/{uid}`, fiecare recenzie din `userReviews`, fiecare răspuns din `userReplies`, plus `userReviews/{uid}`, `userReplies/{uid}`, `rateLimits/{uid}` (testat).
-- Media: `reviewStats/{storeKey}` = `count` (câte recenzii) și `sum` (suma stelelor), citit de oricine (un nod mic, deci se poate afișa ieftin și în liste). Se actualizează în aceeași operație cu recenzia: la creare +1 și +stele, la editare doar diferența de stele, la ștergere -1 și -stele. Regulile verifică exact aceste diferențe față de valorile vechi, deci media nu poate fi umflată; nu poate fi ștearsă și nici scrisă fără o recenzie. Dacă doi utilizatori scriu în aceeași clipă, al doilea e refuzat (a calculat din media veche): aplicația citește media din nou și reîncearcă. Recenziile ascunse de admin rămân în medie (o singură recenzie pe cont, deci efectul e mic).
+- Media: `reviewStats/{local}` = `count` (câte recenzii) și `sum` (suma stelelor), citit de oricine (un nod mic, deci se poate afișa ieftin și în liste). Se actualizează în aceeași operație cu recenzia: la creare +1 și +stele, la editare doar diferența de stele, la ștergere -1 și -stele. Regulile verifică exact aceste diferențe față de valorile vechi, deci media nu poate fi umflată; nu poate fi ștearsă și nici scrisă fără o recenzie. Dacă doi utilizatori scriu în aceeași clipă, al doilea e refuzat (a calculat din media veche): aplicația citește media din nou și reîncearcă. Recenziile ascunse de admin rămân în medie (o singură recenzie pe cont, deci efectul e mic).
 - Citirea recenziilor: pe pagini de câte 10, cele mai noi întâi. Prima pagină: `orderByChild('updatedAt').limitToLast(10)`. Pagina următoare: `endAt(updatedAt, cheie)` al ultimei recenzii afișate, cu `limitToLast(11)`, apoi se scoate rândul repetat. Paginile se citesc doar când apeși „Mai vechi”; înapoi („Mai noi”) se folosesc paginile deja citite. Regula (cel mult 50 pe citire) nu s-a schimbat.
 - Răspunsuri: o singură recenzie pe local, dar răspunsuri câte vrei (la recenziile altora și sub propria recenzie), cu limita de 10 secunde între scrieri.
 - Teste: 69 trecute, 0 picate (inclusiv media la creare, editare, ștergere, scrieri simultane și paginarea pe 25 de recenzii).
 
-Următorul pas: 2. citirea și afișarea recenziilor în ecranul localului.
+## Pasul 2 făcut (14.12.2026): citirea și afișarea recenziilor
+- Cod: `domain/Review.kt` (modelul, media, textele „4,3” și „20 de recenzii”, data), `auth/ReviewsRepository.kt` (citirile), `screens/detail/ReviewsSection.kt` (secțiunea „Recenzii” din ecranul localului, sub adresă). Teste: `ReviewsTest` (5).
+- Ce se vede: media cu stele și numărul de recenzii, apoi „Recenzia ta” (dacă ai scris una), apoi pagini de câte 10, cele mai noi întâi, cu „‹ Mai noi”, „Pagina N”, „Mai vechi ›”. După schimbarea paginii ecranul urcă la începutul recenziilor. Fiecare recenzie: poza, numele, rangul, stelele, data și textul. Recenziile ascunse de admin nu apar. Fără recenzii: „Încă nu sunt recenzii la acest local.” Fără internet: după 15 secunde apare „Nu am putut încărca recenziile.” cu „Reîncearcă”.
+- Citirile sunt o singură dată (nu în timp real). Nu se folosește `get()`: pe un local fără recenzii nu răspundea niciodată; se folosește `addListenerForSingleValueEvent`.
+- Testare pe emulatorul local Firebase, nu pe baza reală: pornești emulatorul (`firebase emulators:start --only database --project shaorma-finder` din `docs/firebase-rules/test`, cu Java 21+), pui date de test cu `node seed-demo.mjs iasi/store_31 [uid-ul tău]` (24 de recenzii, una ascunsă), apoi construiești aplicația debug cu `./gradlew assembleDebug -PreviewsEmulator=true`. Așa doar recenziile se citesc din emulator (`10.0.2.2:9000`); restul aplicației folosește baza reală. Build-ul release citește mereu baza reală.
+- Testat pe emulatorul Android: media 4,1 din 24, paginile 1, 2, 3 și înapoi, recenzia ascunsă lipsește, „Recenzia ta” apare sus și nu se repetă în listă, un local fără recenzii, nicio eroare.
+- Atenție: până la publicarea regulilor 1.5, în baza reală citirea recenziilor e refuzată, deci în release secțiunea ar arăta „Nu am putut încărca recenziile.” Regulile se publică la pasul 3, cu acord și după o copie de siguranță.
+
+Următorul pas: 3. scrierea, editarea și ștergerea propriei recenzii.

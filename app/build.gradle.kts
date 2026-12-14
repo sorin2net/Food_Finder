@@ -75,6 +75,8 @@ android {
             // Fără ID real, butonul de reclamă nu apare în versiunea publicată.
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"" + (localProps.getProperty("ADMOB_REWARDED_ID") ?: "") + "\"")
             buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"" + (localProps.getProperty("ADMOB_INTERSTITIAL_ID") ?: "") + "\"")
+            // Recenziile merg mereu pe baza reală în versiunea publicată.
+            buildConfigField("boolean", "REVIEWS_EMULATOR", "false")
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -93,6 +95,9 @@ android {
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
             buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
             manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-3940256099942544~3347511713"
+            // Doar pentru teste: ./gradlew assembleDebug -PreviewsEmulator=true citește recenziile din
+            // emulatorul local Firebase (docs/firebase-rules/test), nu din baza reală.
+            buildConfigField("boolean", "REVIEWS_EMULATOR", (project.findProperty("reviewsEmulator") == "true").toString())
         }
     }
 

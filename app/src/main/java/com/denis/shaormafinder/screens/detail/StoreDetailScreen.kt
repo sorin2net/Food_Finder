@@ -24,6 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,8 +60,10 @@ fun StoreDetailScreen(
     isFavorite: Boolean,
     onFavoriteClick: () -> Unit,
     onOpenMap: () -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    myXp: Int = 0
 ) {
+    val me by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
     val context = LocalContext.current
     val gold = colorResource(R.color.gold)
     val cardColor = colorResource(R.color.black3)
@@ -226,6 +230,12 @@ fun StoreDetailScreen(
                 }
             }
 
+            // Recenziile utilizatorilor (nu de pe Google): media, a ta și lista pe pagini.
+            // Localul e identificat prin oraș + cheie, ca în StoresByCity/{oraș}/{cheie}.
+            if (store.firebaseKey.isNotEmpty() && store.CityKey.isNotEmpty()) {
+                ReviewsSection(storePath = "${store.CityKey}/${store.firebaseKey}", myUid = me?.uid, myXp = myXp, cardColor = cardColor, gold = gold)
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -257,7 +267,7 @@ private fun RoundIconButton(icon: ImageVector, description: String, tint: Color,
 }
 
 @Composable
-private fun Section(
+internal fun Section(
     icon: ImageVector,
     title: String,
     cardColor: Color,
