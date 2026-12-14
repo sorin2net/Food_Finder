@@ -15,6 +15,8 @@ class CloudXpTest {
     @Test
     fun uploadNeverDecreasesAndStepsAreCapped() {
         assertEquals(2_000, CloudXp.toUpload(local = 2_000, cloud = null))
+        assertEquals(3_000, CloudXp.toUpload(local = 5_000, cloud = null))
+        assertEquals(3_300, CloudXp.toUpload(local = 5_000, cloud = 3_000))
         assertEquals(120, CloudXp.toUpload(local = 120, cloud = 100))
         assertEquals(400, CloudXp.toUpload(local = 1_000, cloud = 100))
         assertEquals(500, CloudXp.toUpload(local = 10, cloud = 500))

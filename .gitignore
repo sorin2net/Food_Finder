@@ -35,3 +35,6 @@ app/release/
 .idea/studiobot.xml
 hosting/.firebase/
 docs/plan-aplicatie.md
+docs/
+app/google-services.json
+.idea/
