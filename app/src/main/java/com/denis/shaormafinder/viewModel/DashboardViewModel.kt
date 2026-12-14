@@ -186,6 +186,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         Cities.cityOfUser(index, loc.latitude, loc.longitude)?.name.equals(city, ignoreCase = true)
     }
 
+    /**
+     * Orașul din profil și din clasament: unde e utilizatorul, nu orașul răsfoit (vezi Cities.profileCity).
+     */
+    val profileCity: String? by derivedStateOf {
+        val loc = currentUserLocation
+        Cities.profileCity(citySelection, cityIndex, loc?.latitude, loc?.longitude)
+    }
+
     fun selectCity(selection: Cities.Selection) {
         citySelection = selection
         cityPrefs.edit().putString("selection", Cities.encode(selection)).apply()
@@ -217,9 +225,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 if (n > 0) syncCloudProfile(force = true)
             }
         }
-        // Orașul se află după locație sau alegere: îl trimitem în profil când se schimbă.
+        // Orașul profilului (unde ești, nu ce răsfoiești): îl trimitem în profil când se schimbă.
         viewModelScope.launch {
-            androidx.compose.runtime.snapshotFlow { activeCity }
+            androidx.compose.runtime.snapshotFlow { profileCity }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { syncCloudProfile(force = true) }
@@ -268,7 +276,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private suspend fun syncCloudProfileNow(force: Boolean) {
-        val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, activeCity, force)
+        val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, profileCity, force)
         if (merged != null && merged > userPoints.value) {
             userPoints.value = merged
             userManager.savePoints(merged)

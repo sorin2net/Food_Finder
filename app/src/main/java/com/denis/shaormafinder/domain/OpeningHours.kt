@@ -88,9 +88,22 @@ object OpeningHours {
         return store.Schedule[key] ?: store.Schedule["default"] ?: store.Hours
     }
 
+    /**
+     * Statusul dat doar de programul zilei de azi, de la deschidere încolo. Pentru un program care
+     * trece de miezul nopții (ex: 12:00 - 01:00), dimineața devreme (00:00 - 01:00) NU contează aici:
+     * ea aparține programului de ieri și e verificată separat în [statusFor].
+     */
+    private fun statusFromOpening(hours: String, minuteOfDay: Int): Status? {
+        val (open, close) = parse(hours) ?: return null
+        if (close == DAY || open == close || close > open) return statusAt(hours, minuteOfDay)
+        if (minuteOfDay < open) return Status.CLOSED
+        val minutesUntilClose = DAY - minuteOfDay + close
+        return if (minutesUntilClose <= CLOSING_SOON_MINUTES) Status.CLOSING_SOON else Status.OPEN
+    }
+
     fun statusFor(store: StoreModel, dayOfWeek: Int, minuteOfDay: Int): Status? {
         val todayText = hoursForDay(store, dayOfWeek)
-        val today = if (isClosedText(todayText)) Status.CLOSED else statusAt(todayText, minuteOfDay)
+        val today = if (isClosedText(todayText)) Status.CLOSED else statusFromOpening(todayText, minuteOfDay)
         if (today == Status.OPEN || today == Status.CLOSING_SOON) return today
 
         // Programul de ieri poate trece de miezul nopții (ex: vineri 10:00 - 03:00, iar acum e sâmbătă 01:00).

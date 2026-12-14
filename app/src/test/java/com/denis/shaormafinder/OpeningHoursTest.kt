@@ -96,4 +96,52 @@ class OpeningHoursTest {
         assertEquals(Status.OPEN, OpeningHours.statusFor(s, SUNDAY, at(2)))         // continuă programul de sâmbătă
         assertEquals("10:00 - 22:00", OpeningHours.hoursForDay(s, 2))              // luni: lipsește -> Hours
     }
+
+    // ---------- Dimineața de după miezul nopții vine din programul de ieri ----------
+    private val THURSDAY = 5
+
+    /** Ca arad_papa_bun: joi 12:00 - 22:00, vineri și sâmbătă 12:00 - 01:00. */
+    private val lateWeekend = store(
+        hours = "12:00 - 22:00",
+        schedule = mapOf("thu" to "12:00 - 22:00", "fri" to "12:00 - 01:00", "sat" to "12:00 - 01:00")
+    )
+
+    @Test
+    fun earlyMorningClosedWhenYesterdayEndedBeforeMidnight() {
+        // Vineri 00:30: joi s-a închis la 22:00, deci e închis (înainte arăta „Se închide curând”).
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(lateWeekend, FRIDAY, at(0, 30)))
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(lateWeekend, FRIDAY, at(0, 10)))
+    }
+
+    @Test
+    fun lateEveningOpenFromTodaysSchedule() {
+        assertEquals(Status.OPEN, OpeningHours.statusFor(lateWeekend, FRIDAY, at(23)))
+        assertEquals(Status.OPEN, OpeningHours.statusFor(lateWeekend, FRIDAY, at(23, 59)))
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(lateWeekend, FRIDAY, at(11, 59)))
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(lateWeekend, THURSDAY, at(23)))
+    }
+
+    @Test
+    fun earlyMorningOpenFromYesterdaysSchedule() {
+        // Sâmbătă 00:30 și 00:45: continuă programul de vineri (până la 01:00).
+        assertEquals(Status.OPEN, OpeningHours.statusFor(lateWeekend, SATURDAY, at(0, 25)))
+        assertEquals(Status.CLOSING_SOON, OpeningHours.statusFor(lateWeekend, SATURDAY, at(0, 45)))
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(lateWeekend, SATURDAY, at(1)))
+    }
+
+    @Test
+    fun hoursOnlyAfterMidnightUnchanged() {
+        val s = store(hours = "10 am - 3 am")
+        assertEquals(Status.OPEN, OpeningHours.statusFor(s, FRIDAY, at(1)))
+        assertEquals(Status.CLOSING_SOON, OpeningHours.statusFor(s, FRIDAY, at(2, 45)))
+        assertEquals(Status.CLOSED, OpeningHours.statusFor(s, FRIDAY, at(5)))
+        assertEquals(Status.OPEN, OpeningHours.statusFor(s, FRIDAY, at(23)))
+    }
+
+    @Test
+    fun nonStopUnchanged() {
+        val s = store(hours = "Non-stop")
+        assertEquals(Status.OPEN, OpeningHours.statusFor(s, SUNDAY, at(4)))
+        assertEquals(Status.OPEN, OpeningHours.statusFor(s, FRIDAY, at(0, 30)))
+    }
 }

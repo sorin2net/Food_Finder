@@ -71,8 +71,8 @@ fun ResultList(
     var openNowOnly by rememberSaveable { mutableStateOf(false) }
     var sortName by rememberSaveable { mutableStateOf(StoreSort.DISTANCE.name) }
     val sort = StoreSort.fromName(sortName)
-    var hasError by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
+    // Crește la „Reîncearcă”: cere din nou subcategoriile (e în cheia lui remember de mai jos).
+    var subCategoryRetry by remember { mutableIntStateOf(0) }
 
     val currentFilter = StoreFilter(id, selectedTag, searchText, openNowOnly)
 
@@ -107,25 +107,23 @@ fun ResultList(
         searchText = searchTextInput
     }
 
-    val subCategoryState by remember(id) {
+    val subCategoryState by remember(id, subCategoryRetry) {
         repository.loadSubCategory(id)
     }.observeAsState(Resource.Loading())
 
+    // Eroarea se calculează din starea curentă (fără să schimbăm stare în timpul desenării).
+    val subCategoryError: String? = (subCategoryState as? Resource.Error)?.let { it.message ?: "Eroare la categorii" }
+
     val subCategoryList = when (subCategoryState) {
         is Resource.Success -> subCategoryState.data ?: emptyList()
-        is Resource.Error -> {
-            errorMessage = subCategoryState.message ?: "Eroare la categorii"
-            hasError = true
-            emptyList()
-        }
         else -> emptyList()
     }
     val subCategorySnapshot = remember(subCategoryList) { listToSnapshot(subCategoryList) }
 
 
 
-    if (hasError) {
-        ErrorScreen(message = errorMessage, onRetry = { hasError = false })
+    if (subCategoryError != null) {
+        ErrorScreen(message = subCategoryError, onRetry = { subCategoryRetry++ })
         return
     }
 

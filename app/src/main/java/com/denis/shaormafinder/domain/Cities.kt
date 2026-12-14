@@ -86,14 +86,49 @@ object Cities {
         return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
     }
 
-    /** Orașul cu centrul cel mai apropiat de utilizator, oricât de departe ar fi. */
-    fun nearestCityInfo(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? =
-        cities.minByOrNull { distanceMeters(lat, lng, it.latitude, it.longitude) }
+    /**
+     * Un oraș aflat în interiorul unui județ care apare și el ca „oraș” în listă (ex: București în Ilfov).
+     * Județul înconjoară orașul, deci centrul lui poate fi mai aproape decât centrul orașului chiar
+     * pentru cineva din oraș. Până la [radiusMeters] de centrul orașului, alegem orașul.
+     */
+    data class Enclave(val countySlug: String, val citySlug: String, val radiusMeters: Double)
+
+    /** București: centrul Ilfovului e la doar 9 km nord de centrul Bucureștiului. */
+    val ENCLAVES = listOf(Enclave(countySlug = "ilfov", citySlug = "bucuresti", radiusMeters = 11_000.0))
+
+    /** Orașul cu centrul cel mai apropiat de utilizator, oricât de departe ar fi (cu regula [ENCLAVES]). */
+    fun nearestCityInfo(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? {
+        val nearest = cities.minByOrNull { distanceMeters(lat, lng, it.latitude, it.longitude) } ?: return null
+        for (e in ENCLAVES) {
+            if (nearest.slug != e.countySlug) continue
+            val city = cities.firstOrNull { it.slug == e.citySlug } ?: continue
+            if (distanceMeters(lat, lng, city.latitude, city.longitude) <= e.radiusMeters) return city
+        }
+        return nearest
+    }
 
     /** Orașul în care se află utilizatorul: cel mai apropiat, dacă e la cel mult 50 km. */
     fun cityOfUser(cities: List<CityInfo>, lat: Double, lng: Double): CityInfo? =
         nearestCityInfo(cities, lat, lng)
             ?.takeIf { distanceMeters(lat, lng, it.latitude, it.longitude) <= NEAR_ME_MAX_DISTANCE_METERS }
+
+    /**
+     * Orașul din profil și din clasamentul „Orașul meu”: orașul în care se află utilizatorul,
+     * nu orașul pe care îl răsfoiește (cine e în Iași și se uită la Cluj rămâne în Iași).
+     * - Locația e într-un oraș (cel mult 50 km de centru): acel oraș.
+     * - Fără locație sau departe de toate orașele: orașul ales explicit din meniu; la „Lângă mine”
+     *   departe de orașe, orașul cel mai apropiat (cel afișat); fără locație la „Lângă mine”
+     *   sau la „Toate orașele”: null (profilul își păstrează orașul salvat).
+     */
+    fun profileCity(selection: Selection, cities: List<CityInfo>, userLat: Double?, userLng: Double?): String? {
+        val located = userLat != null && userLng != null
+        if (located) cityOfUser(cities, userLat!!, userLng!!)?.let { return it.name }
+        return when (selection) {
+            is Selection.Specific -> selection.name
+            Selection.NearMe -> if (located) nearestCityInfo(cities, userLat!!, userLng!!)?.name else null
+            Selection.All -> null
+        }
+    }
 
     fun findByName(cities: List<CityInfo>, name: String): CityInfo? =
         cities.firstOrNull { it.name.equals(name, ignoreCase = true) }

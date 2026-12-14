@@ -38,6 +38,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import com.denis.shaormafinder.viewModel.DashboardViewModel
 
+/** Câte poze din roată descărcăm dinainte, la deschiderea ecranului. */
+private const val WHEEL_PRELOAD_IMAGES = 15
+
 @Composable
 fun RandomRecommenderScreen(
     allStores: List<StoreModel>,
@@ -54,10 +57,12 @@ fun RandomRecommenderScreen(
     var currentDisplayStore by remember { mutableStateOf<StoreModel?>(null) }
     var finalStore by remember { mutableStateOf<StoreModel?>(null) }
 
-    // Preîncărcăm imaginile tuturor localurilor din roată cât timp utilizatorul citește ecranul.
+    // Preîncărcăm cel mult câteva poze, alese la întâmplare, cât timp utilizatorul citește ecranul.
+    // Nu toate: fără locație sau la alt oraș, candidații pot fi sute (tot orașul sau toată țara).
+    // Restul se încarcă în timpul învârtirii, cu iconița de rezervă dacă întârzie.
     val preloadContext = LocalContext.current
     LaunchedEffect(candidates) {
-        candidates.forEach { store ->
+        candidates.shuffled().take(WHEEL_PRELOAD_IMAGES).forEach { store ->
             preloadContext.imageLoader.enqueue(
                 ImageRequest.Builder(preloadContext).data(store.ImagePath).build()
             )

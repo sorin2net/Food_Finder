@@ -620,12 +620,13 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                         val act = activity ?: return@Button
                         busy = true
                         scope.launch {
-                            val ok = com.denis.shaormafinder.auth.AccountManager.deleteAccount(act)
-                            Toast.makeText(
-                                context,
-                                if (ok) "Contul a fost șters." else "Nu am putut șterge contul. Încearcă din nou.",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            val message = when (com.denis.shaormafinder.auth.AccountManager.deleteAccount(act)) {
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Deleted -> "Contul a fost șters."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Cancelled -> "Ștergerea a fost anulată. Contul a rămas neatins."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.WrongAccount -> "Alege același cont Google ca să-l ștergi. Nu s-a șters nimic."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Încearcă din nou."
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             busy = false
                         }
                     },
@@ -648,7 +649,8 @@ private fun AccountCard(viewModel: DashboardViewModel) {
 private fun LeaderboardCard(viewModel: DashboardViewModel) {
     val gold = colorResource(R.color.gold)
     val me by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
-    val city = viewModel.activeCity
+    // „Orașul meu” = orașul în care ești (sau cel ales, fără locație), nu orașul răsfoit.
+    val city = viewModel.profileCity
     var countryWide by rememberSaveable { mutableStateOf(city == null) }
     var entries by remember { mutableStateOf<List<com.denis.shaormafinder.domain.LeaderEntry>?>(null) }
     var cursor by remember { mutableStateOf<com.denis.shaormafinder.auth.LeaderboardRepository.Cursor?>(null) }
