@@ -59,7 +59,7 @@ fun MapScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Locația nu este disponibilă pentru acest restaurant\n\nTe rugăm să contactezi localul direct",
+                text = "Locația acestui local nu e disponibilă.",
                 fontSize = 18.sp,
                 color = Color.White,
                 textAlign = TextAlign.Center,

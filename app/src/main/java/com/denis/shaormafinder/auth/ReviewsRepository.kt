@@ -37,7 +37,7 @@ object ReviewsRepository {
     /** Rezultatul unei scrieri sau ștergeri. */
     sealed class WriteResult {
         /** Reușit; [mine] = recenzia ta după operație (null după ștergere), [stats] = media nouă. */
-        data class Done(val mine: Review?, val stats: ReviewStats?) : WriteResult()
+        data class Done(val mine: Review?, val stats: ReviewStats?, val created: Boolean = false) : WriteResult()
         /**
          * Răspuns scris sau șters. [replies] = răspunsurile localului recitite după operație;
          * null dacă recitirea n-a mers (atunci [reply] e răspunsul scris, cu ora telefonului).
@@ -59,6 +59,25 @@ object ReviewsRepository {
     private data class Profile(val name: String, val photoUrl: String?, val xp: Long)
 
     private const val TIMEOUT_MS = 15_000L
+
+    /**
+     * Scrie totul într-o singură operație. Dacă serverul nu răspunde la timp, anulăm scrierea din coada Firebase:
+     * altfel ar ajunge pe server mai târziu, deși utilizatorul a văzut „Nu am putut salva”.
+     */
+    private suspend fun writeAll(values: Map<String, Any?>) {
+        try {
+            withTimeout(TIMEOUT_MS) { db().reference.updateChildren(values).await() }
+        } catch (e: TimeoutCancellationException) {
+            runCatching { db().purgeOutstandingWrites() }
+            throw e
+        }
+    }
+
+    /** Ora serverului (ora telefonului corectată cu diferența știută de Firebase). */
+    private suspend fun serverNow(): Long {
+        val offset = runCatching { (db().getReference(".info/serverTimeOffset").once().value as? Number)?.toLong() }.getOrNull() ?: 0L
+        return System.currentTimeMillis() + offset
+    }
     private const val ATTEMPTS = 3
 
     /**
@@ -206,7 +225,7 @@ object ReviewsRepository {
                 "userReplies/$uid/$storePath/$reviewUid/$id" to true,
                 "rateLimits/$uid" to ServerValue.TIMESTAMP
             )
-            withTimeout(TIMEOUT_MS) { root.updateChildren(updates).await() }
+            writeAll(updates)
             log("reply ok: $storePath/$reviewUid/$id")
             val written = Reply(id, reviewUid, uid, profile.name, clean, System.currentTimeMillis())
             WriteResult.ReplyDone(replies(storePath), written)
@@ -227,14 +246,12 @@ object ReviewsRepository {
     suspend fun deleteReply(storePath: String, reply: Reply, uid: String): WriteResult {
         if (reply.uid != uid) return WriteResult.Failed
         return try {
-            withTimeout(TIMEOUT_MS) {
-                db().reference.updateChildren(
-                    mapOf<String, Any?>(
-                        "replies/$storePath/${reply.reviewUid}/${reply.id}" to null,
-                        "userReplies/$uid/$storePath/${reply.reviewUid}/${reply.id}" to null
-                    )
-                ).await()
-            }
+            writeAll(
+                mapOf<String, Any?>(
+                    "replies/$storePath/${reply.reviewUid}/${reply.id}" to null,
+                    "userReplies/$uid/$storePath/${reply.reviewUid}/${reply.id}" to null
+                )
+            )
             log("reply deleted: ${reply.id}")
             WriteResult.ReplyDone(replies(storePath), null)
         } catch (e: Exception) {
@@ -265,9 +282,7 @@ object ReviewsRepository {
                 "createdAt" to ServerValue.TIMESTAMP
             )
             replyId?.let { report["replyId"] = it }
-            withTimeout(TIMEOUT_MS) {
-                root.updateChildren(mapOf("reports/$id" to report, "rateLimits/$uid" to ServerValue.TIMESTAMP)).await()
-            }
+            writeAll(mapOf("reports/$id" to report, "rateLimits/$uid" to ServerValue.TIMESTAMP))
             log("report ok: $storePath/$reviewUid/${replyId ?: "-"}")
             WriteResult.Reported
         } catch (e: TimeoutCancellationException) {
@@ -309,19 +324,19 @@ object ReviewsRepository {
         log("reports failed", e); null
     }
 
-    /** Ce s-a raportat: textul recenziei sau al răspunsului și numele autorului; null dacă nu mai există. */
-    suspend fun reportedText(report: Report): Pair<String, String>? = try {
+    /** Ce s-a raportat (numele autorului și textul): succes cu null dacă nu mai există, eșec dacă nu s-a putut citi. */
+    suspend fun reportedText(report: Report): Result<Pair<String, String>?> = try {
         val r = db().reference
-        if (report.replyId != null) {
+        Result.success(if (report.replyId != null) {
             val s = r.child("replies").child(report.storePath).child(report.reviewUid).child(report.replyId).once()
             (s.child("name").value as? String)?.let { it to (s.child("text").value as? String ?: "") }
         } else {
             val s = r.child("reviews").child(report.storePath).child(report.reviewUid).once()
             (s.child("name").value as? String)?.let { it to (s.child("text").value as? String ?: "").ifBlank { "(doar stele)" } }
-        }
+        })
     } catch (e: Exception) {
         rethrowIfCancelled(e)
-        log("reported text failed", e); null
+        log("reported text failed", e); Result.failure(e)
     }
 
     /** Închide (șterge) un raport. */
@@ -365,7 +380,7 @@ object ReviewsRepository {
                     "hidden/$storePath/$reviewUid" to null
                 )
                 replyIds.forEach { values["hidden/$storePath/$it"] = null }
-                withTimeout(TIMEOUT_MS) { db().reference.updateChildren(values).await() }
+                writeAll(values)
                 log("admin deleted review $storePath/$reviewUid")
                 return stats
             } catch (e: TimeoutCancellationException) {
@@ -381,12 +396,20 @@ object ReviewsRepository {
     }
 
     private suspend fun adminWrite(values: Map<String, Any?>): Boolean = try {
-        withTimeout(TIMEOUT_MS) { db().reference.updateChildren(values).await() }
+        writeAll(values)
         log("admin write ok: ${values.keys}")
         true
     } catch (e: Exception) {
         rethrowIfCancelled(e)
         log("admin write failed", e); false
+    }
+
+    /** Recenzia ta la acest local: succes cu null dacă n-ai scris încă, eșec dacă nu s-a putut citi. */
+    suspend fun myReview(storePath: String, uid: String): Result<Review?> = try {
+        Result.success(readMine(storePath, uid))
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("my review failed", e); Result.failure(e)
     }
 
     /** Recenzia ta la acest local, sau null dacă nu ai scris încă (sau nu s-a putut citi). */
@@ -469,7 +492,7 @@ object ReviewsRepository {
             }
             values["userReplies/$uid"] = null
             values["userReviews/$uid"] = null
-            withTimeout(TIMEOUT_MS) { root.updateChildren(values).await() }
+            writeAll(values)
             log("delete all ok: ${stores.size} recenzii, ${values.size - 2} răspunsuri")
             return true
         } catch (e: Exception) {
@@ -499,11 +522,11 @@ object ReviewsRepository {
                 val stats = Reviews.statsAfter(oldStats, old?.stars, newStars)
                 val updates = values(old, profile) +
                     ("reviewStats/$storePath" to mapOf("count" to stats.count, "sum" to stats.sum))
-                withTimeout(TIMEOUT_MS) { root.updateChildren(updates).await() }
+                writeAll(updates)
                 log("write ok: $storePath stars=$newStars")
                 // Recitim recenzia (pentru data de pe server); media e chiar cea scrisă acum.
                 val after = if (newStars != null) mine(storePath, uid) ?: fallback(old, profile) else null
-                return WriteResult.Done(after, stats)
+                return WriteResult.Done(after, stats, created = old == null && newStars != null)
             } catch (e: TimeoutCancellationException) {
                 // Fără internet: nu mai încercăm încă o dată (ar rămâne mai multe scrieri în coadă).
                 log("write timed out", e)
@@ -526,7 +549,7 @@ object ReviewsRepository {
         when {
             r.child("banned").child(uid).once().exists() -> WriteResult.Banned
             (r.child("rateLimits").child(uid).once().value as? Number)?.toLong()
-                ?.let { System.currentTimeMillis() - it < 15_000 } == true -> WriteResult.TooSoon
+                ?.let { serverNow() - it < 10_000 } == true -> WriteResult.TooSoon
             else -> null
         }
     } catch (e: Exception) {

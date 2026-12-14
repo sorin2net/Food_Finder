@@ -46,7 +46,7 @@ fun WishlistScreen(
             favoriteStores.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Lista ta de favorite este goală\n\nApasă pe inimioară pentru a salva localurile tale preferate aici!",
+                        text = "Niciun favorit încă\n\nApasă pe inimioară la un local.",
                         color = Color.Gray,
                         fontSize = 18.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

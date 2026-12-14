@@ -92,6 +92,27 @@ fun ReportsScreen(
                         gold = gold,
                         busy = busy,
                         onOpen = onOpenStore,
+                        onDelete = {
+                            busy = true
+                            scope.launch {
+                                // Ștergem ce s-a raportat, apoi închidem raportul.
+                                val deleted = if (report.replyId != null) {
+                                    ReviewsRepository.adminDeleteReply(
+                                        report.storePath,
+                                        com.denis.shaormafinder.domain.Reply(report.replyId, report.reviewUid, "", "", "", 0)
+                                    )
+                                } else {
+                                    ReviewsRepository.adminDeleteReview(report.storePath, report.reviewUid) != null
+                                }
+                                if (deleted && ReviewsRepository.closeReport(report.id)) {
+                                    reports = reports?.filter { it.id != report.id }
+                                    Toast.makeText(context, "Șters. Raportul a fost închis.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Nu am putut șterge. Verifică internetul.", Toast.LENGTH_SHORT).show()
+                                }
+                                busy = false
+                            }
+                        },
                         onClose = {
                             busy = true
                             scope.launch {
@@ -118,14 +139,16 @@ private fun ReportCard(
     gold: Color,
     busy: Boolean,
     onOpen: (StoreModel) -> Unit,
+    onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
     // Ce s-a raportat (numele autorului și textul): citit separat, pentru fiecare raport.
-    var content by remember(report.id) { mutableStateOf<Pair<String, String>?>(null) }
-    var loaded by remember(report.id) { mutableStateOf(false) }
-    LaunchedEffect(report.id) {
+    var content by remember(report.id) { mutableStateOf<Result<Pair<String, String>?>?>(null) }
+    var retry by remember(report.id) { mutableIntStateOf(0) }
+    var confirmDelete by remember(report.id) { mutableStateOf(false) }
+    LaunchedEffect(report.id, retry) {
+        content = null
         content = ReviewsRepository.reportedText(report)
-        loaded = true
     }
     Column(
         modifier = Modifier
@@ -143,19 +166,38 @@ private fun ReportCard(
         Text("Motiv: ${report.reason}", color = gold, fontSize = 13.sp)
         Spacer(Modifier.height(4.dp))
         val c = content
+        val text = c?.getOrNull()
         Text(
             when {
-                !loaded -> "Se încarcă..."
-                c == null -> "Conținutul nu mai există (a fost șters)."
-                else -> "${c.first}: ${c.second}"
+                c == null -> "Se încarcă..."
+                c.isFailure -> "Nu am putut citi conținutul."
+                text == null -> "Conținutul a fost deja șters."
+                else -> "${text.first}: ${text.second}"
             },
             color = Color.White, fontSize = 13.sp
         )
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            if (c?.isFailure == true) {
+                TextButton(onClick = { retry++ }, enabled = !busy) { Text("Reîncearcă", color = gold) }
+            }
             if (store != null) {
                 TextButton(onClick = { onOpen(store) }, enabled = !busy) { Text("Deschide localul", color = gold) }
             }
-            TextButton(onClick = onClose, enabled = !busy) { Text("Închide raportul", color = Color.Gray) }
+            if (text != null) {
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy) { Text("Șterge", color = Color(0xFFE57373)) }
+            }
+            TextButton(onClick = onClose, enabled = !busy) { Text("Închide", color = Color.Gray) }
         }
+    }
+    if (confirmDelete) {
+        com.denis.shaormafinder.screens.detail.ConfirmDialog(
+            title = if (report.replyId != null) "Ștergi răspunsul?" else "Ștergi recenzia?",
+            text = if (report.replyId != null) "" else "Se șterg și răspunsurile de sub ea.",
+            confirm = "Șterge",
+            busy = busy,
+            gold = gold,
+            onConfirm = { confirmDelete = false; onDelete() },
+            onDismiss = { confirmDelete = false }
+        )
     }
 }

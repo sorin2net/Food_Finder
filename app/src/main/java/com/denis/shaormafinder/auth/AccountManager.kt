@@ -134,6 +134,14 @@ object AccountManager {
         val user = auth.currentUser ?: return DeleteResult.Deleted
         if (!recentlySignedIn(user)) reauthenticate(activity, user)?.let { return it }
         // Recenziile și răspunsurile tale, apoi profilul public (nume, poză, XP), cât încă suntem conectați.
+        // Între timp profilul nu se mai scrie (vezi CloudProfile.paused); dacă ceva nu merge, sincronizarea revine.
+        CloudProfile.paused = true
+        val result = deleteNow(activity, user)
+        CloudProfile.paused = false
+        return result
+    }
+
+    private suspend fun deleteNow(activity: Activity, user: FirebaseUser): DeleteResult {
         if (!ReviewsRepository.deleteAllMine(user.uid)) return DeleteResult.Failed
         if (!CloudProfile.delete()) return DeleteResult.Failed
         return try {

@@ -7,6 +7,7 @@ import com.denis.shaormafinder.domain.Leaderboard
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -15,6 +16,15 @@ import kotlinx.coroutines.tasks.await
  */
 object CloudProfile {
     private var lastWriteAt = 0L
+
+    /** O singură operație pe profil odată: ștergerea așteaptă o sincronizare începută. */
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Cât timp se șterge contul nu mai scriem profilul: altfel XP-ul câștigat între timp
+     * (minutul în aplicație) l-ar scrie la loc, după ce l-am șters. Pornit la loc dacă ștergerea eșuează.
+     */
+    @Volatile var paused = false
 
     private fun log(msg: String, e: Throwable? = null) {
         if (BuildConfig.DEBUG) Log.d("CloudProfile", msg, e)
@@ -36,9 +46,22 @@ object CloudProfile {
         owner: String? = null,
         ownerXp: Int = 0
     ): Synced? {
+        if (paused) return null
         val user = FirebaseAuth.getInstance().currentUser ?: return null
         val now = System.currentTimeMillis()
         if (!force && now - lastWriteAt < CloudXp.MIN_INTERVAL_MS) return null
+        return lock.withLock { if (paused) null else syncLocked(user, now, phoneXp, name, city, owner, ownerXp) }
+    }
+
+    private suspend fun syncLocked(
+        user: com.google.firebase.auth.FirebaseUser,
+        now: Long,
+        phoneXp: Int,
+        name: String,
+        city: String?,
+        owner: String?,
+        ownerXp: Int
+    ): Synced? {
         return try {
             val root = FirebaseDatabase.getInstance().reference
             val profile = root.child("users").child(user.uid).get().await()
@@ -73,7 +96,9 @@ object CloudProfile {
     }
 
     /** Șterge profilul online și locul din clasament (înainte de ștergerea contului). */
-    suspend fun delete(): Boolean {
+    suspend fun delete(): Boolean = kotlinx.coroutines.withTimeoutOrNull(20_000) { lock.withLock { deleteLocked() } } ?: false
+
+    private suspend fun deleteLocked(): Boolean {
         val user = FirebaseAuth.getInstance().currentUser ?: return true
         return try {
             val root = FirebaseDatabase.getInstance().reference

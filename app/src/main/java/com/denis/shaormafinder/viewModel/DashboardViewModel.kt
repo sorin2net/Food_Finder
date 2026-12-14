@@ -325,7 +325,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
      * Ai scris prima ta recenzie la acest local (nu și o modificare): XP, o singură dată pe local.
      * Întoarce câte puncte s-au dat (0 dacă localul a mai dat sau s-a atins limita zilei).
      */
-    fun onFirstReview(storePath: String): Int = award(com.denis.shaormafinder.domain.Xp.Source.REVIEW_WRITTEN, storePath)
+    fun onFirstReview(storePath: String): Int {
+        // Ținut pe cont: alt cont de pe același telefon primește XP pentru prima lui recenzie la același local.
+        val uid = com.denis.shaormafinder.auth.AccountManager.user.value?.uid ?: return 0
+        return award(com.denis.shaormafinder.domain.Xp.Source.REVIEW_WRITTEN, "$uid:$storePath")
+    }
 
     /**
      * Conectarea cu Google, din Profil sau din recenzii. Numele implicit e înlocuit cu numele contului Google

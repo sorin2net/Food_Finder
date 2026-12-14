@@ -67,7 +67,7 @@ internal fun ConfirmDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = colorResource(R.color.black3),
         title = { Text(title, color = gold, fontSize = 20.sp) },
-        text = { Text(text, color = Color.White) },
+        text = if (text.isNotEmpty()) { { Text(text, color = Color.White) } } else null,
         confirmButton = {
             TextButton(onClick = onConfirm, enabled = !busy) { Text(if (busy) "Așteaptă..." else confirm, color = DangerRed) }
         },
@@ -104,8 +104,6 @@ internal fun ReportDialog(what: String, busy: Boolean, gold: Color, onSend: (Str
                         Text(r, color = Color.White, fontSize = 14.sp)
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("Raportul ajunge la moderator. Autorul nu află cine l-a trimis.", color = Color.Gray, fontSize = 12.sp)
             }
         },
         confirmButton = {
@@ -138,8 +136,8 @@ internal fun BanDialog(uid: String, name: String, gold: Color, onDone: (String) 
                 banned == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = gold, modifier = Modifier.size(24.dp))
                 }
-                banned == true -> Text("Contul e blocat: nu mai poate scrie recenzii, răspunsuri sau rapoarte. Ce a scris rămâne până îl ștergi.", color = Color.White)
-                else -> Text("Contul nu e blocat. Dacă îl blochezi, nu mai poate scrie recenzii, răspunsuri sau rapoarte.", color = Color.White)
+                banned == true -> Text("Contul e blocat și nu mai poate scrie.", color = Color.White)
+                else -> Text("Contul nu e blocat.", color = Color.White)
             }
         },
         confirmButton = {

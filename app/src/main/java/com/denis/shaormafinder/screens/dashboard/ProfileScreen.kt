@@ -256,7 +256,7 @@ fun ProfileScreen(viewModel: DashboardViewModel, onOpenReports: () -> Unit = {})
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        text = "Fără internet – vezi datele salvate pe telefon",
+                        text = "Offline: vezi datele salvate",
                         color = Color.White,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(start = 16.dp)
@@ -498,8 +498,8 @@ private fun InAppAdsSwitch() {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Reclame în aplicație", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
-                    text = if (enabled) "Pornite: rar, cel mult una la 10 minute. Mulțumesc!"
-                    else "Oprite: nu vezi nicio reclamă. Pornește-le dacă vrei să susții aplicația.",
+                    text = if (enabled) "Pornite. Mulțumesc!"
+                    else "Pornește-le ca să susții aplicația.",
                     color = Color.Gray,
                     fontSize = 12.sp
                 )
@@ -567,8 +567,8 @@ private fun ModerationCard(viewModel: DashboardViewModel, onOpenReports: () -> U
                     Spacer(modifier = Modifier.height(4.dp))
                 }
                 Text(
-                    if (blocked.size == 1) "Ai blocat un utilizator: nu-i vezi recenziile și răspunsurile."
-                    else "Ai blocat ${blocked.size} utilizatori: nu le vezi recenziile și răspunsurile.",
+                    if (blocked.size == 1) "1 utilizator blocat"
+                    else "${blocked.size} utilizatori blocați",
                     color = Color.Gray, fontSize = 13.sp
                 )
                 TextButton(onClick = { viewModel.unblockAllUsers() }, contentPadding = PaddingValues(0.dp)) {
@@ -599,7 +599,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
             Spacer(modifier = Modifier.height(4.dp))
             if (user == null) {
                 Text(
-                    "Conectează-te ca să-ți păstrezi XP-ul pe orice telefon și să apari în clasament. Aplicația merge și fără cont.",
+                    "Păstrează-ți XP-ul și intră în clasament.",
                     color = Color.Gray,
                     fontSize = 13.sp
                 )
@@ -657,7 +657,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
             title = { Text("Ștergi contul?", color = gold) },
             text = {
                 Text(
-                    "Contul tău din Shaorma Finder se șterge definitiv, împreună cu recenziile și răspunsurile tale. Favoritele și XP-ul de pe telefon rămân.",
+                    "Se șterg definitiv contul, recenziile și răspunsurile tale.",
                     color = Color.White
                 )
             },
@@ -673,9 +673,9 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                                     viewModel.onAccountDeleted()
                                     "Contul a fost șters."
                                 }
-                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Cancelled -> "Ștergerea a fost anulată. Contul a rămas neatins."
-                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.WrongAccount -> "Alege același cont Google ca să-l ștergi. Nu s-a șters nimic."
-                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Verifică internetul și încearcă din nou."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Cancelled -> "Ștergerea a fost anulată."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.WrongAccount -> "Alege același cont Google."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Verifică internetul."
                             }
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             busy = false

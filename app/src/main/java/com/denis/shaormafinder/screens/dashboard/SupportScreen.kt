@@ -60,58 +60,20 @@ fun SupportScreen(viewModel: DashboardViewModel) {
 
     val faqList = remember {
         listOf(
-            FAQItem(
-                "Cum aleg orașul?",
-                "Pe ecranul principal apasă pe butonul cu orașul (ex: „Lângă mine · Iași”). Poți lăsa aplicația să găsească orașul după locație, poți căuta și alege un oraș anume sau poți vedea toate orașele."
-            ),
-            FAQItem(
-                "De ce nu văd nicio shaormerie?",
-                "Aplicația descarcă doar orașul tău, ca să consume cât mai puține date. Dacă nu ai dat acces la locație, alege orașul din butonul de pe ecranul principal. Prima descărcare a unui oraș are nevoie de internet."
-            ),
-            FAQItem(
-                "Funcționează aplicația fără internet?",
-                "Da, pentru orașele descărcate deja. Când ești online, aplicația verifică singură, cel mult o dată la 12 ore, dacă au apărut localuri noi sau schimbări. Dacă alegi un oraș nou fără internet, se descarcă automat când revine conexiunea."
-            ),
-            FAQItem(
-                "De unde sunt informațiile despre localuri?",
-                "Le verificăm din surse publice: Google Maps, Wolt, Glovo, Bolt Food și site-urile localurilor. Prețul afișat este cel mai mic preț găsit pentru o shaorma simplă. Prețurile și programul se pot schimba, așa că pot exista mici diferențe."
-            ),
-            FAQItem(
-                "Un preț, un program sau o poză e greșită. Ce fac?",
-                "Deschide localul și apasă „Raportează” sub butoane. Se deschide un email completat deja cu localul; scrie doar ce e greșit. Corectăm cât de repede putem."
-            ),
-            FAQItem(
-                "Știu o shaormerie care lipsește.",
-                "Apasă „Lipsește o shaormerie?” mai sus, în acest ecran, și scrie-ne numele și adresa. După ce o verificăm, o adăugăm."
-            ),
-            FAQItem(
-                "Cum alege roata indecisului?",
-                "Roata alege la întâmplare un local deschis acum din orașul ales. Dacă ești chiar în acel oraș, alege dintre cele aflate la cel mult 10 km de tine."
-            ),
-            FAQItem(
-                "Cum văd doar localurile deschise acum?",
-                "Intră într-o categorie și apasă „Deschise acum” sub bara de căutare. Fiecare local arată și dacă e deschis, se închide curând sau e închis."
-            ),
-            FAQItem(
-                "Cum funcționează XP-ul și rangurile?",
-                "Primești XP când deschizi aplicația în fiecare zi, când explorezi localuri, când adaugi favorite, când învârți roata și când te uiți la o reclamă din Suport. Fiecare are o limită pe zi, așa că rangurile se câștigă în timp. Lista completă e în Profil, la „Cum câștigi XP”."
-            ),
-            FAQItem(
-                "Ce este „Ajută-mă gratuit”?",
-                "Un buton prin care poți vedea o reclamă scurtă, doar dacă vrei. Aplicația nu îți arată reclame altfel. Primești XP pentru fiecare reclamă văzută până la capăt (maxim 4 pe zi), iar banii din reclame ajută la întreținerea aplicației."
-            ),
-            FAQItem(
-                "Pot vedea traseul până la o shaormerie?",
-                "Da. Apasă pe un local, apoi pe „Navighează”: se deschide Google Maps cu traseul până acolo. Tot de acolo poți suna localul sau îl poți trimite prietenilor."
-            ),
-            FAQItem(
-                "Ce fac dacă locația nu funcționează?",
-                "Dacă ai refuzat permisiunea de mai multe ori, Android nu mai afișează întrebarea. Folosește „Deschide Setările” din Profil și activează locația pentru aplicație."
-            ),
-            FAQItem(
-                "Sunt datele mele în siguranță?",
-                "Nu ai cont și nu îți cerem date personale. Locația este folosită doar pe telefon, pentru distanțe și pentru alegerea orașului. Favoritele, numele, poza și XP-ul rămân pe telefonul tău. Detalii în Politica de Confidențialitate, mai jos."
-            )
+            FAQItem("Cum aleg orașul?", "Apasă butonul cu orașul de pe ecranul principal."),
+            FAQItem("De ce nu văd nicio shaormerie?", "Alege orașul din ecranul principal. Prima descărcare are nevoie de internet."),
+            FAQItem("Funcționează aplicația fără internet?", "Da, pentru orașele descărcate deja."),
+            FAQItem("De unde sunt informațiile despre localuri?", "Din surse publice: Google Maps, Wolt, Glovo, Bolt Food și site-urile localurilor. Prețul e cel mai mic găsit pentru o shaorma simplă."),
+            FAQItem("Am găsit o informație greșită.", "Deschide localul și apasă „Raportează”, jos în pagină."),
+            FAQItem("Știu o shaormerie care lipsește.", "Apasă „Lipsește o shaormerie?” mai sus și scrie-ne numele și adresa."),
+            FAQItem("Cum las o recenzie?", "Deschide localul și apasă „Scrie o recenzie”."),
+            FAQItem("Cum alege roata indecisului?", "La întâmplare, dintre localurile deschise acum din apropiere."),
+            FAQItem("Cum văd doar localurile deschise acum?", "Intră într-o categorie și apasă „Deschise acum”."),
+            FAQItem("Cum funcționează XP-ul și rangurile?", "Lista e în Profil, la „Cum câștigi XP”."),
+            FAQItem("Ce este „Ajută-mă gratuit”?", "Vezi o reclamă scurtă și primești XP. Banii ajută la întreținerea aplicației."),
+            FAQItem("Pot vedea traseul până la o shaormerie?", "Da: deschide localul și apasă „Navighează”."),
+            FAQItem("Ce fac dacă locația nu funcționează?", "Activează locația pentru aplicație din Setările telefonului."),
+            FAQItem("Sunt datele mele în siguranță?", "Locația exactă rămâne pe telefon. Cu cont, numele, poza, orașul și XP-ul apar în clasament. Detalii în Politica de confidențialitate.")
         )
     }
 
@@ -127,7 +89,7 @@ fun SupportScreen(viewModel: DashboardViewModel) {
             subtitle = "Preț, program, poză sau local închis",
             icon = Icons.Default.Flag,
             action = {
-                Toast.makeText(context, "Deschide localul și apasă „Raportează” sub butoane.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Poți raporta și din pagina localului.", Toast.LENGTH_LONG).show()
                 Feedback.contact(context)
             }
         )
@@ -136,8 +98,8 @@ fun SupportScreen(viewModel: DashboardViewModel) {
     val supportOptions = listOfNotNull(
         if (RewardedAds.isConfigured && activity != null) ContactOption(
             title = if (adLoading) "Se încarcă reclama..." else "Ajută-mă gratuit",
-            subtitle = if (adsLeft > 0) "Vezi o reclamă scurtă și primești +${Xp.Source.REWARDED_AD.points} XP (mai ai $adsLeft azi)"
-            else "Mulțumesc! Ai luat tot XP-ul de azi, dar poți ajuta în continuare",
+            subtitle = if (adsLeft > 0) "+${Xp.Source.REWARDED_AD.points} XP pe reclamă (mai ai $adsLeft azi)"
+            else "Ai luat tot XP-ul de azi. Mulțumesc!",
             icon = Icons.Default.VolunteerActivism,
             action = {
                 if (!adLoading) {

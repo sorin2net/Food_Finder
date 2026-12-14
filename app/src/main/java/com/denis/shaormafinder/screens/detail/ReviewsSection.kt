@@ -116,15 +116,17 @@ fun ReviewsSection(
         coroutineScope {
             val s = async { ReviewsRepository.stats(storePath) }
             val h = async { ReviewsRepository.hidden(storePath) }
-            val m = async { myUid?.let { ReviewsRepository.mine(storePath, it) } }
+            val m = async { myUid?.let { ReviewsRepository.myReview(storePath, it) } ?: Result.success(null) }
             val p = async { ReviewsRepository.page(storePath, null) }
             val r = async { ReviewsRepository.replies(storePath) }
             val first = p.await()
             stats = s.await()
             val hiddenNow = h.await()
             val repliesNow = r.await()
-            mine = m.await()
-            if (first == null || stats == null || hiddenNow == null || repliesNow == null) failed = true
+            // Dacă recenzia ta nu s-a putut citi, nu arătăm „Scrie o recenzie” (ar suprascrie-o pe cea existentă).
+            val mineNow = m.await()
+            if (mineNow.isSuccess) mine = mineNow.getOrNull()
+            if (first == null || stats == null || hiddenNow == null || repliesNow == null || mineNow.isFailure) failed = true
             else { hidden = hiddenNow; replies = repliesNow; pages = listOf(first); index = 0 }
         }
         loading = false
@@ -142,10 +144,10 @@ fun ReviewsSection(
                 okText
             }
             ReviewsRepository.WriteResult.Reported -> okText
-            ReviewsRepository.WriteResult.TooSoon -> "Așteaptă câteva secunde și încearcă din nou."
-            ReviewsRepository.WriteResult.NoProfile -> "Profilul tău încă se salvează. Încearcă din nou peste câteva secunde."
-            ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie recenzii sau răspunsuri."
-            ReviewsRepository.WriteResult.Failed -> "Nu am putut salva. Verifică internetul și încearcă din nou."
+            ReviewsRepository.WriteResult.TooSoon -> "Încearcă din nou peste câteva secunde."
+            ReviewsRepository.WriteResult.NoProfile -> "Profilul încă se salvează. Încearcă din nou."
+            ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie."
+            ReviewsRepository.WriteResult.Failed -> "Nu am putut salva. Verifică internetul."
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         return result is ReviewsRepository.WriteResult.Done || result is ReviewsRepository.WriteResult.ReplyDone ||
@@ -155,10 +157,10 @@ fun ReviewsSection(
     fun save(stars: Int, text: String) {
         val uid = myUid ?: return
         busy = true
-        val isNew = mine == null
         scope.launch {
             val result = ReviewsRepository.save(storePath, uid, stars, text)
-            val xp = if (isNew && result is ReviewsRepository.WriteResult.Done) onFirstReview(storePath) else 0
+            // XP doar dacă pe server nu era deja o recenzie a ta (nu după ce arată ecranul).
+            val xp = if (result is ReviewsRepository.WriteResult.Done && result.created) onFirstReview(storePath) else 0
             val ok = applyResult(result, if (xp > 0) "Recenzia a fost salvată. +$xp XP" else "Recenzia a fost salvată.")
             if (ok) editing = false
             busy = false
@@ -300,7 +302,7 @@ fun ReviewsSection(
     blockTarget?.let { (uid, name) ->
         ConfirmDialog(
             title = "Blochezi pe $name?",
-            text = "Nu mai vezi recenziile și răspunsurile lui pe acest telefon. Îl poți debloca din Profil.",
+            text = "Nu-i mai vezi recenziile și răspunsurile.",
             confirm = "Blochează",
             busy = false,
             gold = gold,
@@ -318,7 +320,7 @@ fun ReviewsSection(
     adminDeleteReview?.let { review ->
         ConfirmDialog(
             title = "Ștergi recenzia lui ${review.name}?",
-            text = "Se șterg și răspunsurile de sub ea, iar media se recalculează. Nu se poate anula.",
+            text = "Se șterg și răspunsurile de sub ea.",
             confirm = "Șterge",
             busy = busy,
             gold = gold,
@@ -395,7 +397,7 @@ fun ReviewsSection(
             onDismissRequest = { if (!busy) confirmDelete = false },
             containerColor = colorResource(R.color.black3),
             title = { Text("Ștergi recenzia?", color = gold) },
-            text = { Text("Se șterg și răspunsurile de sub ea. Nu se poate anula.", color = Color.White) },
+            text = { Text("Se șterg și răspunsurile de sub ea.", color = Color.White) },
             confirmButton = {
                 TextButton(onClick = ::delete, enabled = !busy) { Text(if (busy) "Se șterge..." else "Șterge", color = Color(0xFFE57373)) }
             },
@@ -689,11 +691,11 @@ private fun TermsNote(gold: Color) {
     val context = LocalContext.current
     Text(
         androidx.compose.ui.text.buildAnnotatedString {
-            append("Publicând, ești de acord cu ")
+            append("Publicând, accepți ")
             pushStyle(androidx.compose.ui.text.SpanStyle(color = gold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
             append("Termenii")
             pop()
-            append(". Fără jigniri, spam sau date personale.")
+            append(".")
         },
         color = Color.Gray, fontSize = 12.sp,
         modifier = Modifier
@@ -737,7 +739,6 @@ private fun ReplyEditor(to: String, sending: Boolean, gold: Color, onSend: (Stri
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Răspunsul apare cu numele din profilul tău.", color = Color.Gray, fontSize = 12.sp)
                 TermsNote(gold)
             }
         },
@@ -834,10 +835,6 @@ private fun ReviewEditor(initial: Review?, saving: Boolean, gold: Color, onSave:
                     ),
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "Recenzia apare cu numele din profil și poza contului Google.",
-                    color = Color.Gray, fontSize = 12.sp
                 )
                 TermsNote(gold)
             }
