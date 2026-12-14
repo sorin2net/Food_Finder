@@ -47,6 +47,10 @@ data class QuickAction(
     val action: () -> Unit
 )
 
+/** Documentele publice ale aplicației (Firebase Hosting). */
+const val PRIVACY_URL = "https://shaorma-finder.web.app/confidentialitate.html"
+const val TERMS_URL = "https://shaorma-finder.web.app/termeni.html"
+
 @Composable
 fun SupportScreen(viewModel: DashboardViewModel) {
     val context = LocalContext.current
@@ -485,7 +489,7 @@ fun AppInfoSection() {
             ) {
                 TextButton(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://shaorma-finder.web.app/confidentialitate.html"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))
                         context.startActivity(intent)
                     }
                 ) {
@@ -493,7 +497,7 @@ fun AppInfoSection() {
                 }
                 TextButton(
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://docs.google.com/document/d/1Vi7UO31JB-qnZt6K9qWIDp2WhDS-BIMcRFDzU-8cGMY/edit?usp=sharing"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(TERMS_URL))
                         context.startActivity(intent)
                     }
                 ) {

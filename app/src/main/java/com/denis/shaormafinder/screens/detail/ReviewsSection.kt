@@ -683,6 +683,27 @@ private fun ReplyCard(
     }
 }
 
+/** Sub editoare: cine publică acceptă Termenii (cerință Google Play pentru conținutul scris de utilizatori). */
+@Composable
+private fun TermsNote(gold: Color) {
+    val context = LocalContext.current
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append("Publicând, ești de acord cu ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = gold, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+            append("Termenii")
+            pop()
+            append(". Fără jigniri, spam sau date personale.")
+        },
+        color = Color.Gray, fontSize = 12.sp,
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .clickable {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.denis.shaormafinder.screens.dashboard.TERMS_URL))) }
+            }
+    )
+}
+
 /** Scrierea unui răspuns: text obligatoriu, cel mult 300 de caractere. */
 @Composable
 private fun ReplyEditor(to: String, sending: Boolean, gold: Color, onSend: (String) -> Unit, onDismiss: () -> Unit) {
@@ -717,6 +738,7 @@ private fun ReplyEditor(to: String, sending: Boolean, gold: Color, onSend: (Stri
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Răspunsul apare cu numele din profilul tău.", color = Color.Gray, fontSize = 12.sp)
+                TermsNote(gold)
             }
         },
         confirmButton = {
@@ -817,6 +839,7 @@ private fun ReviewEditor(initial: Review?, saving: Boolean, gold: Color, onSave:
                     "Recenzia apare cu numele din profil și poza contului Google.",
                     color = Color.Gray, fontSize = 12.sp
                 )
+                TermsNote(gold)
             }
         },
         confirmButton = {
