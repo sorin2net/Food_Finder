@@ -89,6 +89,8 @@ fun ReviewsSection(
     LaunchedEffect(storePath, myUid, reload) {
         loading = true
         failed = false
+        // Alt cont (sau deconectare): nu mai arătăm recenzia contului de dinainte cât timp se încarcă.
+        if (mine?.uid != myUid) mine = null
         coroutineScope {
             val s = async { ReviewsRepository.stats(storePath) }
             val h = async { ReviewsRepository.hidden(storePath) }
@@ -96,9 +98,10 @@ fun ReviewsSection(
             val p = async { ReviewsRepository.page(storePath, null) }
             val first = p.await()
             stats = s.await()
-            hidden = h.await()
+            val hiddenNow = h.await()
             mine = m.await()
-            if (first == null || stats == null) failed = true else { pages = listOf(first); index = 0 }
+            if (first == null || stats == null || hiddenNow == null) failed = true
+            else { hidden = hiddenNow; pages = listOf(first); index = 0 }
         }
         loading = false
     }
@@ -166,10 +169,15 @@ fun ReviewsSection(
         loading = true
         scope.launch {
             val next = ReviewsRepository.page(storePath, from)
-            if (next != null) {
-                pages = pages + next
-                paged = true
-                index = pages.size - 1
+            when {
+                next == null -> Toast.makeText(context, "Nu am putut încărca pagina. Încearcă din nou.", Toast.LENGTH_SHORT).show()
+                // Pagina anterioară avea fix 10: nu mai e nimic mai vechi.
+                next.reviews.isEmpty() -> pages = pages.toMutableList().also { it[index] = it[index].copy(hasMore = false) }
+                else -> {
+                    pages = pages + next
+                    paged = true
+                    index = pages.size - 1
+                }
             }
             loading = false
         }
@@ -218,7 +226,9 @@ fun ReviewsSection(
                     Spacer(Modifier.height(10.dp))
                     ReviewCard(review, rank = Leaderboard.visibleRank(review.xp, myXp), isMine = false, gold = gold)
                 }
-                val canOlder = index + 1 < pages.size || page.hasMore
+                // Din media știm câte recenzii sunt în total: dacă le-am citit deja pe toate, nu mai oferim „Mai vechi”.
+                val loaded = pages.sumOf { it.reviews.size }
+                val canOlder = index + 1 < pages.size || (page.hasMore && (stats?.count ?: Int.MAX_VALUE) > loaded)
                 if (index > 0 || canOlder) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

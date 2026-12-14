@@ -12,6 +12,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
@@ -77,6 +78,11 @@ object ReviewsRepository {
         if (BuildConfig.DEBUG) Log.d("Reviews", msg, e)
     }
 
+    /** Ieșirea de pe ecran anulează citirea: aceea nu e o eroare și trebuie lăsată să treacă mai departe. */
+    private fun rethrowIfCancelled(e: Exception) {
+        if (e is CancellationException && e !is TimeoutCancellationException) throw e
+    }
+
     private fun parse(s: DataSnapshot): Review? {
         val uid = s.key ?: return null
         val stars = (s.child("stars").value as? Number)?.toInt() ?: return null
@@ -107,6 +113,7 @@ object ReviewsRepository {
     suspend fun stats(storePath: String): ReviewStats? = try {
         readStats(storePath)
     } catch (e: Exception) {
+        rethrowIfCancelled(e)
         log("stats failed", e); null
     }
 
@@ -127,20 +134,26 @@ object ReviewsRepository {
             hasMore = raw.size >= limit
         )
     } catch (e: Exception) {
+        rethrowIfCancelled(e)
         log("page failed", e); null
     }
 
-    /** Uid-urile recenziilor ascunse de admin la acest local (gol dacă nu e niciuna). */
-    suspend fun hidden(storePath: String): Set<String> = try {
+    /**
+     * Uid-urile recenziilor ascunse de admin la acest local (gol dacă nu e niciuna).
+     * Null = nu s-a putut citi: atunci nu arătăm deloc recenziile, ca să nu apară cele ascunse.
+     */
+    suspend fun hidden(storePath: String): Set<String>? = try {
         db().getReference("hidden").child(storePath).once().children.mapNotNull { it.key }.toSet()
     } catch (e: Exception) {
-        log("hidden failed", e); emptySet()
+        rethrowIfCancelled(e)
+        log("hidden failed", e); null
     }
 
     /** Recenzia ta la acest local, sau null dacă nu ai scris încă (sau nu s-a putut citi). */
     suspend fun mine(storePath: String, uid: String): Review? = try {
         readMine(storePath, uid)
     } catch (e: Exception) {
+        rethrowIfCancelled(e)
         log("mine failed", e); null
     }
 
@@ -150,7 +163,12 @@ object ReviewsRepository {
      */
     suspend fun save(storePath: String, uid: String, stars: Int, text: String): WriteResult {
         if (stars !in 1..5) return WriteResult.Failed
-        return change(storePath, uid, newStars = stars) { old, profile ->
+        // Dacă recitirea după scriere nu merge, arătăm recenzia exact cum tocmai am scris-o.
+        val fallback = { old: Review?, profile: Profile? ->
+            val now = System.currentTimeMillis()
+            profile?.let { Review(uid, it.name, it.photoUrl, it.xp.toInt(), stars, Reviews.cleanText(text), old?.createdAt ?: now, now) }
+        }
+        return change(storePath, uid, newStars = stars, fallback = fallback) { old, profile ->
             val review = mutableMapOf<String, Any>(
                 "stars" to stars,
                 "text" to Reviews.cleanText(text),
@@ -187,6 +205,7 @@ object ReviewsRepository {
         storePath: String,
         uid: String,
         newStars: Int?,
+        fallback: (old: Review?, profile: Profile?) -> Review? = { _, _ -> null },
         values: (old: Review?, profile: Profile?) -> Map<String, Any?>
     ): WriteResult {
         val root = db().reference
@@ -201,7 +220,9 @@ object ReviewsRepository {
                     ("reviewStats/$storePath" to mapOf("count" to stats.count, "sum" to stats.sum))
                 withTimeout(TIMEOUT_MS) { root.updateChildren(updates).await() }
                 log("write ok: $storePath stars=$newStars")
-                return WriteResult.Done(mine(storePath, uid), stats(storePath))
+                // Recitim recenzia (pentru data de pe server); media e chiar cea scrisă acum.
+                val after = if (newStars != null) mine(storePath, uid) ?: fallback(old, profile) else null
+                return WriteResult.Done(after, stats)
             } catch (e: TimeoutCancellationException) {
                 // Fără internet: nu mai încercăm încă o dată (ar rămâne mai multe scrieri în coadă).
                 log("write timed out", e)
@@ -210,6 +231,7 @@ object ReviewsRepository {
                 log("write refused (try ${attempt + 1})", e)
                 refusal(uid)?.let { return it }
             } catch (e: Exception) {
+                rethrowIfCancelled(e)
                 log("write failed", e)
                 return WriteResult.Failed
             }
@@ -227,6 +249,7 @@ object ReviewsRepository {
             else -> null
         }
     } catch (e: Exception) {
+        rethrowIfCancelled(e)
         log("refusal check failed", e); null
     }
 

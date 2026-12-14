@@ -104,7 +104,15 @@ Modelul final (diferă puțin de propunerea de mai sus):
 - Ce se vede: fără cont, „Conectează-te cu Google ca să scrii o recenzie” (conectarea se face pe loc, fără să mergi în Profil). Cu cont și fără recenzie, „Scrie o recenzie”. Cu recenzie, „Recenzia ta” cu „Editează” și „Șterge”. Editorul: 5 stele (obligatoriu, cu text „Slabă” ... „Excelentă”), text opțional cu numărătoare până la 500, nota „Recenzia apare cu numele și poza din profilul tău.” Ștergerea cere confirmare și șterge și răspunsurile de sub recenzie.
 - O singură operație scrie recenzia, media (`reviewStats`), indexul `userReviews` și `rateLimits`. Dacă media s-a schimbat între timp, se citește din nou și se reîncearcă (de cel mult 3 ori). Mesaje: prea repede (sub 10 secunde), profil încă nesalvat, cont blocat, fără internet.
 - Testat pe emulatorul Android cu emulatorul local Firebase: scriere (media 23 -> 24, suma +4), editare (4 -> 2 stele, suma -2), a doua salvare în 10 secunde refuzată cu mesaj, ștergere (media înapoi la 23, indexul șters), cont blocat (mesaj, nimic scris), conectare din recenzii, fără nicio eroare. Datele de test: `node seed-demo.mjs iasi/store_31 [uid] --fara-recenzia-mea` (pune și profilul de test `users/{uid}`).
-- Limită cunoscută a emulatorului local Firebase: după deconectare, conexiunea către emulator nu mai răspunde (citirile ajung la „Reîncearcă” după 15 secunde) până la repornirea aplicației. Pe baza reală nu se întâmplă: verificat cu un build debug care citește baza reală (răspunde imediat și după deconectare). Mesajul „View does not exist but we have a tag” din jurnal apare și la clasament, la deconectare, și nu are efect.
+- Limită cunoscută a emulatorului local Firebase: după deconectare (uneori și după conectare), conexiunea către emulator nu mai răspunde (citirile ajung la „Reîncearcă” după 15 secunde) până la repornirea aplicației. Pe baza reală nu se întâmplă: verificat cu un build debug care citește baza reală (răspunde imediat și după conectare, și după deconectare). Pentru teste pe emulator: după schimbarea contului, repornește aplicația. Mesajul „View does not exist but we have a tag” din jurnal apare și la clasament, la deconectare, și nu are efect.
+- Verificarea codului (14.12.2026), corectat:
+  - dacă lista recenziilor ascunse nu se poate citi, nu arătăm recenziile (altfel ar apărea și cele ascunse);
+  - cu exact 10 recenzii nu mai apare „Mai vechi” către o pagină goală (din media știm totalul);
+  - dacă o pagină mai veche nu se poate citi, apare un mesaj;
+  - după o salvare reușită, dacă recitirea nu merge, „Recenzia ta” arată ce tocmai ai scris (nu dispare);
+  - ieșirea de pe ecran în timpul salvării nu mai arată greșit „Nu am putut salva”;
+  - la schimbarea contului nu mai apare, pentru o clipă, recenzia contului de dinainte.
+  Retestat pe emulator: paginile 1, 2, 3, recenzia ascunsă lipsește, 10 recenzii fără „Mai vechi”, scriere, editare, ștergere, media corectă la fiecare pas. 79 de teste unitare trec.
 - Rămas din pasul 3: publicarea regulilor `rules-1.5.json` în Firebase, doar cu acord și după o copie de siguranță a regulilor și a datelor.
 
 Următorul pas: 4. răspunsurile.
