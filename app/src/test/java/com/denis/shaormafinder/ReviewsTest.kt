@@ -1,5 +1,6 @@
 package com.denis.shaormafinder
 
+import com.denis.shaormafinder.domain.Reply
 import com.denis.shaormafinder.domain.Review
 import com.denis.shaormafinder.domain.ReviewStats
 import com.denis.shaormafinder.domain.Reviews
@@ -64,5 +65,23 @@ class ReviewsTest {
         assertEquals("bun", Reviews.cleanText("  bun \n"))
         assertEquals(500, Reviews.cleanText("a".repeat(600)).length)
         assertEquals("", Reviews.cleanText("   "))
+    }
+
+    @Test
+    fun repliesOldestFirstWithoutHidden() {
+        fun rep(id: String, at: Long, text: String = "ok") = Reply(id, "alice", "u$id", "U$id", text, at)
+        val list = listOf(rep("c", 30), rep("a", 10), rep("h", 20), rep("b", 10), rep("e", 40, "  "))
+        assertEquals(listOf("a", "b", "c"), Reviews.visibleReplies(list, setOf("h")).map { it.id })
+        assertEquals(emptyList<Reply>(), Reviews.visibleReplies(null, emptySet()))
+    }
+
+    @Test
+    fun replyTextAndCount() {
+        assertEquals("salut", Reviews.cleanReply("  salut  "))
+        assertEquals(300, Reviews.cleanReply("a".repeat(400)).length)
+        assertEquals("1 răspuns", Reviews.replyCountLabel(1))
+        assertEquals("3 răspunsuri", Reviews.replyCountLabel(3))
+        assertEquals("20 de răspunsuri", Reviews.replyCountLabel(20))
+        assertEquals("113 răspunsuri", Reviews.replyCountLabel(113))
     }
 }

@@ -2,6 +2,7 @@ package com.denis.shaormafinder.auth
 
 import android.util.Log
 import com.denis.shaormafinder.BuildConfig
+import com.denis.shaormafinder.domain.Reply
 import com.denis.shaormafinder.domain.Review
 import com.denis.shaormafinder.domain.ReviewStats
 import com.denis.shaormafinder.domain.Reviews
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withTimeout
  * (cele mai noi întâi), lista celor ascunse de admin și recenzia ta.
  * Regulile permit cel mult 50 de recenzii pe citire, deci nimeni nu descarcă tot odată.
  * Scrierea și ștergerea propriei recenzii schimbă media în aceeași operație (regulile o verifică).
+ * Răspunsurile unui local se citesc toate odată (sunt mici) și se scriu cu indexul userReplies.
  */
 object ReviewsRepository {
 
@@ -35,6 +37,11 @@ object ReviewsRepository {
     sealed class WriteResult {
         /** Reușit; [mine] = recenzia ta după operație (null după ștergere), [stats] = media nouă. */
         data class Done(val mine: Review?, val stats: ReviewStats?) : WriteResult()
+        /**
+         * Răspuns scris sau șters. [replies] = răspunsurile localului recitite după operație;
+         * null dacă recitirea n-a mers (atunci [reply] e răspunsul scris, cu ora telefonului).
+         */
+        data class ReplyDone(val replies: Map<String, List<Reply>>?, val reply: Reply?) : WriteResult()
         /** Au trecut mai puțin de 10 secunde de la scrierea ta anterioară. */
         object TooSoon : WriteResult()
         /** Profilul tău online (users/{uid}) nu există încă: abia te-ai conectat. */
@@ -149,6 +156,91 @@ object ReviewsRepository {
         log("hidden failed", e); null
     }
 
+    /**
+     * Toate răspunsurile de la acest local, grupate după recenzia la care răspund (gol dacă nu e niciunul).
+     * Null = nu s-au putut citi.
+     */
+    suspend fun replies(storePath: String): Map<String, List<Reply>>? = try {
+        readReplies(storePath)
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("replies failed", e); null
+    }
+
+    private suspend fun readReplies(storePath: String): Map<String, List<Reply>> =
+        db().getReference("replies").child(storePath).once().children.associate { thread ->
+            val reviewUid = thread.key!!
+            reviewUid to thread.children.mapNotNull { s ->
+                Reply(
+                    id = s.key ?: return@mapNotNull null,
+                    reviewUid = reviewUid,
+                    uid = s.child("uid").value as? String ?: return@mapNotNull null,
+                    name = s.child("name").value as? String ?: return@mapNotNull null,
+                    text = s.child("text").value as? String ?: return@mapNotNull null,
+                    createdAt = (s.child("createdAt").value as? Number)?.toLong() ?: 0L
+                )
+            }
+        }
+
+    /**
+     * Răspunde la recenzia lui [reviewUid] (1..300 caractere). Numele se copiază din profilul online.
+     * Odată cu răspunsul se scriu indexul userReplies (pentru ștergerea contului) și rateLimits.
+     */
+    suspend fun reply(storePath: String, reviewUid: String, uid: String, text: String): WriteResult {
+        val clean = Reviews.cleanReply(text)
+        if (clean.isEmpty()) return WriteResult.Failed
+        val root = db().reference
+        return try {
+            val profile = profile(uid) ?: return WriteResult.NoProfile
+            val id = root.child("replies").push().key ?: return WriteResult.Failed
+            val updates = mapOf<String, Any>(
+                "replies/$storePath/$reviewUid/$id" to mapOf(
+                    "uid" to uid,
+                    "name" to profile.name,
+                    "text" to clean,
+                    "createdAt" to ServerValue.TIMESTAMP
+                ),
+                "userReplies/$uid/$storePath/$reviewUid/$id" to true,
+                "rateLimits/$uid" to ServerValue.TIMESTAMP
+            )
+            withTimeout(TIMEOUT_MS) { root.updateChildren(updates).await() }
+            log("reply ok: $storePath/$reviewUid/$id")
+            val written = Reply(id, reviewUid, uid, profile.name, clean, System.currentTimeMillis())
+            WriteResult.ReplyDone(replies(storePath), written)
+        } catch (e: TimeoutCancellationException) {
+            log("reply timed out", e)
+            WriteResult.Failed
+        } catch (e: DatabaseException) {
+            log("reply refused", e)
+            refusal(uid) ?: WriteResult.Failed
+        } catch (e: Exception) {
+            rethrowIfCancelled(e)
+            log("reply failed", e)
+            WriteResult.Failed
+        }
+    }
+
+    /** Șterge răspunsul tău [reply] (și indexul lui). */
+    suspend fun deleteReply(storePath: String, reply: Reply, uid: String): WriteResult {
+        if (reply.uid != uid) return WriteResult.Failed
+        return try {
+            withTimeout(TIMEOUT_MS) {
+                db().reference.updateChildren(
+                    mapOf<String, Any?>(
+                        "replies/$storePath/${reply.reviewUid}/${reply.id}" to null,
+                        "userReplies/$uid/$storePath/${reply.reviewUid}/${reply.id}" to null
+                    )
+                ).await()
+            }
+            log("reply deleted: ${reply.id}")
+            WriteResult.ReplyDone(replies(storePath), null)
+        } catch (e: Exception) {
+            rethrowIfCancelled(e)
+            log("reply delete failed", e)
+            WriteResult.Failed
+        }
+    }
+
     /** Recenzia ta la acest local, sau null dacă nu ai scris încă (sau nu s-a putut citi). */
     suspend fun mine(storePath: String, uid: String): Review? = try {
         readMine(storePath, uid)
@@ -193,7 +285,9 @@ object ReviewsRepository {
             mapOf(
                 "reviews/$storePath/$uid" to null,
                 "userReviews/$uid/$storePath" to null,
-                "replies/$storePath/$uid" to null
+                "replies/$storePath/$uid" to null,
+                // Indexul răspunsurilor tale din firul acestei recenzii (ale altora rămân doar în indexul lor).
+                "userReplies/$uid/$storePath/$uid" to null
             )
         }
 

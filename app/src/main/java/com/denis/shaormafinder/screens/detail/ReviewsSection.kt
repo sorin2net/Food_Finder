@@ -3,6 +3,7 @@ package com.denis.shaormafinder.screens.detail
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
@@ -44,6 +45,7 @@ import android.widget.Toast
 import com.denis.shaormafinder.auth.AccountManager
 import com.denis.shaormafinder.auth.ReviewsRepository
 import com.denis.shaormafinder.domain.Leaderboard
+import com.denis.shaormafinder.domain.Reply
 import com.denis.shaormafinder.domain.Review
 import com.denis.shaormafinder.domain.ReviewStats
 import com.denis.shaormafinder.domain.Reviews
@@ -54,6 +56,7 @@ import kotlinx.coroutines.launch
 /**
  * Recenziile unui local: media, recenzia ta (dacă ai una) și lista pe pagini de câte 10,
  * cele mai noi întâi. Pagina următoare se citește doar când apeși „Mai vechi”.
+ * Sub fiecare recenzie: răspunsurile (primele 2, apoi „Vezi toate”) și „Răspunde” pentru cine e conectat.
  * Nu se afișează niciodată ratinguri sau recenzii de pe Google.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -74,6 +77,12 @@ fun ReviewsSection(
     var stats by remember(storePath) { mutableStateOf<ReviewStats?>(null) }
     var hidden by remember(storePath) { mutableStateOf(emptySet<String>()) }
     var mine by remember(storePath) { mutableStateOf<Review?>(null) }
+    // Răspunsurile localului, după recenzia la care răspund; recenzia la care scrii acum un răspuns;
+    // răspunsul de șters (așteaptă confirmarea); recenziile cu toate răspunsurile desfăcute.
+    var replies by remember(storePath) { mutableStateOf<Map<String, List<Reply>>>(emptyMap()) }
+    var replyTo by remember(storePath) { mutableStateOf<Review?>(null) }
+    var replyToDelete by remember(storePath) { mutableStateOf<Reply?>(null) }
+    var expanded by remember(storePath) { mutableStateOf(emptySet<String>()) }
     // Paginile deja citite (înapoi nu mai citim nimic) și de unde continuă fiecare.
     var pages by remember(storePath) { mutableStateOf<List<ReviewsRepository.Page>>(emptyList()) }
     var index by remember(storePath) { mutableIntStateOf(0) }
@@ -96,12 +105,14 @@ fun ReviewsSection(
             val h = async { ReviewsRepository.hidden(storePath) }
             val m = async { myUid?.let { ReviewsRepository.mine(storePath, it) } }
             val p = async { ReviewsRepository.page(storePath, null) }
+            val r = async { ReviewsRepository.replies(storePath) }
             val first = p.await()
             stats = s.await()
             val hiddenNow = h.await()
+            val repliesNow = r.await()
             mine = m.await()
-            if (first == null || stats == null || hiddenNow == null) failed = true
-            else { hidden = hiddenNow; pages = listOf(first); index = 0 }
+            if (first == null || stats == null || hiddenNow == null || repliesNow == null) failed = true
+            else { hidden = hiddenNow; replies = repliesNow; pages = listOf(first); index = 0 }
         }
         loading = false
     }
@@ -113,13 +124,17 @@ fun ReviewsSection(
                 result.stats?.let { stats = it }
                 okText
             }
+            is ReviewsRepository.WriteResult.ReplyDone -> {
+                result.replies?.let { replies = it }
+                okText
+            }
             ReviewsRepository.WriteResult.TooSoon -> "Așteaptă câteva secunde și încearcă din nou."
             ReviewsRepository.WriteResult.NoProfile -> "Profilul tău încă se salvează. Încearcă din nou peste câteva secunde."
-            ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie recenzii."
+            ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie recenzii sau răspunsuri."
             ReviewsRepository.WriteResult.Failed -> "Nu am putut salva. Verifică internetul și încearcă din nou."
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        return result is ReviewsRepository.WriteResult.Done
+        return result is ReviewsRepository.WriteResult.Done || result is ReviewsRepository.WriteResult.ReplyDone
     }
 
     fun save(stars: Int, text: String) {
@@ -136,9 +151,84 @@ fun ReviewsSection(
         val uid = myUid ?: return
         busy = true
         scope.launch {
-            if (applyResult(ReviewsRepository.delete(storePath, uid), "Recenzia a fost ștearsă.")) confirmDelete = false
+            if (applyResult(ReviewsRepository.delete(storePath, uid), "Recenzia a fost ștearsă.")) {
+                confirmDelete = false
+                // Răspunsurile de sub ea s-au șters odată cu ea.
+                replies = replies - uid
+            }
             busy = false
         }
+    }
+
+    fun sendReply(review: Review, text: String) {
+        val uid = myUid ?: return
+        busy = true
+        scope.launch {
+            val result = ReviewsRepository.reply(storePath, review.uid, uid, text)
+            if (applyResult(result, "Răspunsul a fost trimis.")) {
+                // Recitirea n-a mers: adăugăm răspunsul scris, ca să se vadă oricum.
+                val done = result as ReviewsRepository.WriteResult.ReplyDone
+                if (done.replies == null && done.reply != null) {
+                    replies = replies + (review.uid to (replies[review.uid].orEmpty() + done.reply))
+                }
+                expanded = expanded + review.uid
+                replyTo = null
+            }
+            busy = false
+        }
+    }
+
+    fun deleteReply(reply: Reply) {
+        val uid = myUid ?: return
+        busy = true
+        scope.launch {
+            val result = ReviewsRepository.deleteReply(storePath, reply, uid)
+            if (applyResult(result, "Răspunsul a fost șters.")) {
+                if ((result as ReviewsRepository.WriteResult.ReplyDone).replies == null) {
+                    replies = replies + (reply.reviewUid to replies[reply.reviewUid].orEmpty().filter { it.id != reply.id })
+                }
+                replyToDelete = null
+            }
+            busy = false
+        }
+    }
+
+    replyTo?.let { review ->
+        ReplyEditor(
+            to = review.name,
+            sending = busy,
+            gold = gold,
+            onSend = { sendReply(review, it) },
+            onDismiss = { if (!busy) replyTo = null }
+        )
+    }
+    replyToDelete?.let { reply ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) replyToDelete = null },
+            containerColor = colorResource(R.color.black3),
+            title = { Text("Ștergi răspunsul?", color = gold) },
+            text = { Text("Nu se poate anula.", color = Color.White) },
+            confirmButton = {
+                TextButton(onClick = { deleteReply(reply) }, enabled = !busy) { Text(if (busy) "Se șterge..." else "Șterge", color = Color(0xFFE57373)) }
+            },
+            dismissButton = { TextButton(onClick = { replyToDelete = null }, enabled = !busy) { Text("Anulează", color = Color.Gray) } }
+        )
+    }
+
+    @Composable
+    fun Thread(review: Review, replyButton: Boolean = true) {
+        RepliesBlock(
+            review = review,
+            replies = Reviews.visibleReplies(replies[review.uid], hidden),
+            myUid = myUid,
+            expanded = review.uid in expanded,
+            busy = busy,
+            gold = gold,
+            onToggle = { expanded = if (review.uid in expanded) expanded - review.uid else expanded + review.uid },
+            onReply = { replyTo = review },
+            onDelete = { replyToDelete = it },
+            replyButton = replyButton
+        )
     }
 
     if (editing) {
@@ -214,10 +304,14 @@ fun ReviewsSection(
                         Text("Recenzia ta", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
                         ReviewCard(my, rank = Leaderboard.visibleRank(my.xp, myXp), isMine = true, gold = gold)
-                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        // La recenzia ta, „Răspunde” stă pe același rând cu Editează și Șterge.
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { replyTo = my }, enabled = !busy) { Text("Răspunde", color = gold) }
+                            Spacer(Modifier.weight(1f))
                             TextButton(onClick = { editing = true }, enabled = !busy) { Text("Editează", color = gold) }
                             TextButton(onClick = { confirmDelete = true }, enabled = !busy) { Text("Șterge", color = Color(0xFFE57373)) }
                         }
+                        Thread(my, replyButton = false)
                     }
                 }
                 val page = pages[index]
@@ -225,6 +319,7 @@ fun ReviewsSection(
                 shown.forEach { review ->
                     Spacer(Modifier.height(10.dp))
                     ReviewCard(review, rank = Leaderboard.visibleRank(review.xp, myXp), isMine = false, gold = gold)
+                    Thread(review)
                 }
                 // Din media știm câte recenzii sunt în total: dacă le-am citit deja pe toate, nu mai oferim „Mai vechi”.
                 val loaded = pages.sumOf { it.reviews.size }
@@ -321,6 +416,130 @@ private fun ReviewCard(review: Review, rank: String, isMine: Boolean, gold: Colo
     }
 }
 
+/**
+ * Răspunsurile de sub o recenzie, cele mai vechi întâi: primele [Reviews.REPLIES_SHOWN], restul la „Vezi toate”.
+ * „Răspunde” doar pentru cine e conectat; „Șterge” doar la răspunsurile tale.
+ */
+@Composable
+private fun RepliesBlock(
+    review: Review,
+    replies: List<Reply>,
+    myUid: String?,
+    expanded: Boolean,
+    busy: Boolean,
+    gold: Color,
+    onToggle: () -> Unit,
+    onReply: () -> Unit,
+    onDelete: (Reply) -> Unit,
+    replyButton: Boolean = true
+) {
+    val showReply = replyButton && myUid != null
+    if (replies.isEmpty() && !showReply) return
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp)) {
+        val shown = if (expanded) replies else replies.take(Reviews.REPLIES_SHOWN)
+        shown.forEach { reply ->
+            Spacer(Modifier.height(6.dp))
+            ReplyCard(reply, isAuthor = reply.uid == review.uid, isMine = reply.uid == myUid, busy = busy, gold = gold, onDelete = { onDelete(reply) })
+        }
+        val showToggle = replies.size > Reviews.REPLIES_SHOWN
+        if (!showToggle && !showReply) return@Column
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            if (showToggle) {
+                TextButton(onClick = onToggle) {
+                    Text(
+                        if (expanded) "Ascunde răspunsurile" else "Vezi toate cele ${Reviews.replyCountLabel(replies.size)}",
+                        color = gold, fontSize = 13.sp
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (showReply) {
+                TextButton(onClick = onReply, enabled = !busy) { Text("Răspunde", color = gold, fontSize = 13.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyCard(reply: Reply, isAuthor: Boolean, isMine: Boolean, busy: Boolean, gold: Color, onDelete: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isMine) gold.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.12f))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                reply.name + if (isMine) " (tu)" else "",
+                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isAuthor) Text("  autorul recenziei", color = gold, fontSize = 11.sp, maxLines = 1)
+        }
+        Text(Reviews.dateLabel(reply.createdAt), color = Color.Gray, fontSize = 11.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(reply.text, color = Color.White, fontSize = 13.sp)
+        if (isMine) {
+            Text(
+                "Șterge",
+                color = if (busy) Color.DarkGray else Color(0xFFE57373),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = !busy, onClick = onDelete)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+/** Scrierea unui răspuns: text obligatoriu, cel mult 300 de caractere. */
+@Composable
+private fun ReplyEditor(to: String, sending: Boolean, gold: Color, onSend: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val ok = Reviews.cleanReply(text).isNotEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colorResource(R.color.black3),
+        title = { Text("Răspunde lui $to", color = gold, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(Reviews.MAX_REPLY) },
+                    enabled = !sending,
+                    placeholder = { Text("Scrie răspunsul") },
+                    supportingText = { Text("${text.length}/${Reviews.MAX_REPLY}", textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth()) },
+                    minLines = 2,
+                    maxLines = 5,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        disabledTextColor = Color.LightGray,
+                        focusedBorderColor = gold,
+                        unfocusedBorderColor = Color.Gray,
+                        cursorColor = gold,
+                        focusedPlaceholderColor = Color.Gray,
+                        unfocusedPlaceholderColor = Color.Gray,
+                        focusedSupportingTextColor = Color.Gray,
+                        unfocusedSupportingTextColor = Color.Gray
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Răspunsul apare cu numele din profilul tău.", color = Color.Gray, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSend(text) }, enabled = ok && !sending) {
+                Text(if (sending) "Se trimite..." else "Trimite", color = if (ok) gold else Color.Gray)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !sending) { Text("Anulează", color = Color.Gray) } }
+    )
+}
+
 /** Pentru cine nu e conectat: conectarea cu Google direct de aici (aceeași ca din Profil). */
 @Composable
 private fun SignInButton(gold: Color, signIn: suspend (android.app.Activity) -> AccountManager.Result) {
@@ -407,7 +626,7 @@ private fun ReviewEditor(initial: Review?, saving: Boolean, gold: Color, onSave:
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    "Recenzia apare cu numele și poza din profilul tău.",
+                    "Recenzia apare cu numele din profil și poza contului Google.",
                     color = Color.Gray, fontSize = 12.sp
                 )
             }

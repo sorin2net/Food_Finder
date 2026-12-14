@@ -17,6 +17,16 @@ data class Review(
     val updatedAt: Long
 )
 
+/** Un răspuns la o recenzie, din replies/{local}/{reviewUid}/{id}. Numele e copiat din profil la scriere. */
+data class Reply(
+    val id: String,
+    val reviewUid: String,
+    val uid: String,
+    val name: String,
+    val text: String,
+    val createdAt: Long
+)
+
 /** Media unui local, din reviewStats/{local}: câte recenzii și suma stelelor. */
 data class ReviewStats(val count: Int, val sum: Int) {
     val average: Double? get() = if (count > 0) sum.toDouble() / count else null
@@ -29,6 +39,26 @@ object Reviews {
 
     /** Cel mult atâtea caractere în textul unei recenzii (la fel ca în reguli). */
     const val MAX_TEXT = 500
+
+    /** Cel mult atâtea caractere într-un răspuns (la fel ca în reguli). */
+    const val MAX_REPLY = 300
+
+    /** Câte răspunsuri arătăm sub o recenzie înainte de „Vezi toate”. */
+    const val REPLIES_SHOWN = 2
+
+    /** Textul de salvat al unui răspuns: fără spații la capete și tăiat la [MAX_REPLY]. */
+    fun cleanReply(text: String): String = text.trim().take(MAX_REPLY)
+
+    /** Răspunsurile de afișat sub o recenzie: fără cele ascunse de admin și fără cele goale, cele mai vechi întâi. */
+    fun visibleReplies(replies: List<Reply>?, hidden: Set<String>): List<Reply> =
+        replies.orEmpty().filter { it.id !in hidden && it.text.isNotBlank() }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+
+    /** „1 răspuns”, „5 răspunsuri”, „20 de răspunsuri”. */
+    fun replyCountLabel(n: Int): String = when {
+        n == 1 -> "1 răspuns"
+        n < 20 || n % 100 in 1..19 -> "$n răspunsuri"
+        else -> "$n de răspunsuri"
+    }
 
     /** Textul de salvat: fără spații la capete și tăiat la [MAX_TEXT]. */
     fun cleanText(text: String): String = text.trim().take(MAX_TEXT)
