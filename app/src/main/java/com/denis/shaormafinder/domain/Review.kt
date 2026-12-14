@@ -27,6 +27,22 @@ object Reviews {
     /** Câte recenzii pe o pagină. */
     const val PAGE = 10
 
+    /** Cel mult atâtea caractere în textul unei recenzii (la fel ca în reguli). */
+    const val MAX_TEXT = 500
+
+    /** Textul de salvat: fără spații la capete și tăiat la [MAX_TEXT]. */
+    fun cleanText(text: String): String = text.trim().take(MAX_TEXT)
+
+    /**
+     * Media după o schimbare a propriei recenzii, cum o cer regulile:
+     * creare (oldStars null) +1 și +stele, editare doar diferența, ștergere (newStars null) -1 și -stele.
+     */
+    fun statsAfter(old: ReviewStats?, oldStars: Int?, newStars: Int?): ReviewStats {
+        val count = (old?.count ?: 0) + (if (newStars != null) 1 else 0) - (if (oldStars != null) 1 else 0)
+        val sum = (old?.sum ?: 0) + (newStars ?: 0) - (oldStars ?: 0)
+        return ReviewStats(count.coerceAtLeast(0), sum.coerceAtLeast(0))
+    }
+
     /** „4,3” (o zecimală, cu virgulă), sau null dacă nu sunt recenzii. */
     fun averageLabel(stats: ReviewStats?): String? =
         stats?.average?.let { String.format(Locale.ROOT, "%.1f", it).replace('.', ',') }

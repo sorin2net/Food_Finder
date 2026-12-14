@@ -310,7 +310,8 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                     onFavoriteClick = { dashboardViewModel.toggleFavorite(liveStore) },
                     onOpenMap = { openMapFor(liveStore) },
                     onBackClick = { popBackStack() },
-                    myXp = dashboardViewModel.userPoints.value
+                    myXp = dashboardViewModel.userPoints.value,
+                    signIn = { dashboardViewModel.signInWithGoogle(it) }
                 )
             } else {
                 // Datele încă nu s-au încărcat (ex: după repornirea aplicației): arătăm măcar harta.

@@ -43,7 +43,7 @@ Documentul spune tot ce trebuie știut ca să facem recenziile fără să mai c�
 ## Costuri pe Spark
 - Recenziile unui local: zeci de recenzii x ~0,5 KB, citite doar când deschizi ecranul localului. Neglijabil față de 10 GB pe lună.
 - Fără Cloud Functions și fără Storage (nu există gratuit). Fără poze în recenzii.
-- Limita de 100 de conexiuni simultane rămâne cea mai strânsă; citirile sunt cu `get()`, deci conexiunea se închide singură după un minut fără activitate.
+- Limita de 100 de conexiuni simultane rămâne cea mai strânsă; citirile sunt o singură dată (nu în timp real), deci conexiunea se închide singură după un minut fără activitate.
 
 ## Interfața
 - În ecranul localului: media (stele + număr), lista recenziilor (cele mai noi întâi, primele 10, „Vezi toate”), butonul „Scrie o recenzie” (pentru cine nu e conectat: „Conectează-te ca să scrii o recenzie”, care duce la Profil).
@@ -99,4 +99,12 @@ Modelul final (diferă puțin de propunerea de mai sus):
 - Testat pe emulatorul Android: media 4,1 din 24, paginile 1, 2, 3 și înapoi, recenzia ascunsă lipsește, „Recenzia ta” apare sus și nu se repetă în listă, un local fără recenzii, nicio eroare.
 - Atenție: până la publicarea regulilor 1.5, în baza reală citirea recenziilor e refuzată, deci în release secțiunea ar arăta „Nu am putut încărca recenziile.” Regulile se publică la pasul 3, cu acord și după o copie de siguranță.
 
-Următorul pas: 3. scrierea, editarea și ștergerea propriei recenzii.
+## Pasul 3 făcut (14.12.2026): scrierea, editarea și ștergerea propriei recenzii
+- Cod: `ReviewsRepository.save` și `delete`, `Reviews.statsAfter` și `cleanText` (cu teste), editorul și butoanele din `ReviewsSection`. Conectarea cu Google e acum în `DashboardViewModel.signInWithGoogle`, folosită din Profil și din recenzii; după conectare profilul online e scris imediat (recenzia copiază numele și XP-ul din el).
+- Ce se vede: fără cont, „Conectează-te cu Google ca să scrii o recenzie” (conectarea se face pe loc, fără să mergi în Profil). Cu cont și fără recenzie, „Scrie o recenzie”. Cu recenzie, „Recenzia ta” cu „Editează” și „Șterge”. Editorul: 5 stele (obligatoriu, cu text „Slabă” ... „Excelentă”), text opțional cu numărătoare până la 500, nota „Recenzia apare cu numele și poza din profilul tău.” Ștergerea cere confirmare și șterge și răspunsurile de sub recenzie.
+- O singură operație scrie recenzia, media (`reviewStats`), indexul `userReviews` și `rateLimits`. Dacă media s-a schimbat între timp, se citește din nou și se reîncearcă (de cel mult 3 ori). Mesaje: prea repede (sub 10 secunde), profil încă nesalvat, cont blocat, fără internet.
+- Testat pe emulatorul Android cu emulatorul local Firebase: scriere (media 23 -> 24, suma +4), editare (4 -> 2 stele, suma -2), a doua salvare în 10 secunde refuzată cu mesaj, ștergere (media înapoi la 23, indexul șters), cont blocat (mesaj, nimic scris), conectare din recenzii, fără nicio eroare. Datele de test: `node seed-demo.mjs iasi/store_31 [uid] --fara-recenzia-mea` (pune și profilul de test `users/{uid}`).
+- Limită cunoscută a emulatorului local Firebase: după deconectare, conexiunea către emulator nu mai răspunde (citirile ajung la „Reîncearcă” după 15 secunde) până la repornirea aplicației. Pe baza reală nu se întâmplă: verificat cu un build debug care citește baza reală (răspunde imediat și după deconectare). Mesajul „View does not exist but we have a tag” din jurnal apare și la clasament, la deconectare, și nu are efect.
+- Rămas din pasul 3: publicarea regulilor `rules-1.5.json` în Firebase, doar cu acord și după o copie de siguranță a regulilor și a datelor.
+
+Următorul pas: 4. răspunsurile.

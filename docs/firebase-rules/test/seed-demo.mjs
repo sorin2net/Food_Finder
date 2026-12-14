@@ -1,11 +1,14 @@
 // Pune recenzii de test în emulatorul local Firebase (NU în baza reală), ca să vedem ecranul în aplicație.
 // Pornire: emulatorul deja pornit (firebase emulators:start --only database --project demo-shaorma),
-// apoi: node seed-demo.mjs [oraș/cheie] [uid-ul tău, opțional].
+// apoi: node seed-demo.mjs [oraș/cheie] [uid-ul tău, opțional] [--fara-recenzia-mea].
+// Cu uid, pune și profilul tău de test (users/{uid}), din care aplicația copiază numele și XP-ul în recenzie.
 import fs from "node:fs";
 
 const NS = "shaorma-finder-default-rtdb";
 const HOST = "http://127.0.0.1:9000";
-const [store = "iasi/store_31", myUid] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const withoutMine = args.includes("--fara-recenzia-mea");
+const [store = "iasi/store_31", myUid] = args.filter((a) => !a.startsWith("--"));
 const [city, key] = store.split("/");
 
 async function put(path, body) {
@@ -34,12 +37,15 @@ names.forEach((name, i) => {
   reviews[uid] = { stars, text: texts[i % texts.length], createdAt: t, updatedAt: t, name, xp: [5, 60, 160, 400, 900][i % 5] };
   count++; sum += stars;
 });
-if (myUid) {
+if (myUid) await put(`users/${myUid}`, { name: "Dumitriu Denis", xp: 85 });
+if (myUid && !withoutMine) {
   reviews[myUid] = { stars: 5, text: "Recenzia mea de test.", createdAt: now - 3600000, updatedAt: now - 3600000, name: "Dumitriu Denis", xp: 85 };
   count++; sum += 5;
 }
 
 await put(`StoresByCity/${city}/${key}`, { Title: "local de test" });
+await put(`userReviews`, null);
+await put(`rateLimits`, null);
 await put(`reviews/${city}/${key}`, reviews);
 await put(`reviewStats/${city}/${key}`, { count, sum });
 // O recenzie ascunsă de admin, ca să verificăm că nu apare.

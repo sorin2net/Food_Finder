@@ -1,6 +1,7 @@
 package com.denis.shaormafinder.screens.detail
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -11,7 +12,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,7 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -29,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.denis.shaormafinder.R
+import android.widget.Toast
+import com.denis.shaormafinder.auth.AccountManager
 import com.denis.shaormafinder.auth.ReviewsRepository
 import com.denis.shaormafinder.domain.Leaderboard
 import com.denis.shaormafinder.domain.Review
@@ -45,7 +58,19 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ReviewsSection(storePath: String, myUid: String?, myXp: Int, cardColor: Color, gold: Color) {
+fun ReviewsSection(
+    storePath: String,
+    myUid: String?,
+    myXp: Int,
+    cardColor: Color,
+    gold: Color,
+    signIn: suspend (android.app.Activity) -> AccountManager.Result
+) {
+    val context = LocalContext.current
+    // Editorul (recenzie nouă sau modificarea celei existente) și confirmarea ștergerii.
+    var editing by remember(storePath) { mutableStateOf(false) }
+    var confirmDelete by remember(storePath) { mutableStateOf(false) }
+    var busy by remember(storePath) { mutableStateOf(false) }
     var stats by remember(storePath) { mutableStateOf<ReviewStats?>(null) }
     var hidden by remember(storePath) { mutableStateOf(emptySet<String>()) }
     var mine by remember(storePath) { mutableStateOf<Review?>(null) }
@@ -78,6 +103,63 @@ fun ReviewsSection(storePath: String, myUid: String?, myXp: Int, cardColor: Colo
         loading = false
     }
 
+    fun applyResult(result: ReviewsRepository.WriteResult, okText: String): Boolean {
+        val message = when (result) {
+            is ReviewsRepository.WriteResult.Done -> {
+                mine = result.mine
+                result.stats?.let { stats = it }
+                okText
+            }
+            ReviewsRepository.WriteResult.TooSoon -> "Așteaptă câteva secunde și încearcă din nou."
+            ReviewsRepository.WriteResult.NoProfile -> "Profilul tău încă se salvează. Încearcă din nou peste câteva secunde."
+            ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie recenzii."
+            ReviewsRepository.WriteResult.Failed -> "Nu am putut salva. Verifică internetul și încearcă din nou."
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        return result is ReviewsRepository.WriteResult.Done
+    }
+
+    fun save(stars: Int, text: String) {
+        val uid = myUid ?: return
+        busy = true
+        scope.launch {
+            val ok = applyResult(ReviewsRepository.save(storePath, uid, stars, text), "Recenzia a fost salvată.")
+            if (ok) editing = false
+            busy = false
+        }
+    }
+
+    fun delete() {
+        val uid = myUid ?: return
+        busy = true
+        scope.launch {
+            if (applyResult(ReviewsRepository.delete(storePath, uid), "Recenzia a fost ștearsă.")) confirmDelete = false
+            busy = false
+        }
+    }
+
+    if (editing) {
+        ReviewEditor(
+            initial = mine,
+            saving = busy,
+            gold = gold,
+            onSave = ::save,
+            onDismiss = { if (!busy) editing = false }
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmDelete = false },
+            containerColor = colorResource(R.color.black3),
+            title = { Text("Ștergi recenzia?", color = gold) },
+            text = { Text("Se șterg și răspunsurile de sub ea. Nu se poate anula.", color = Color.White) },
+            confirmButton = {
+                TextButton(onClick = ::delete, enabled = !busy) { Text(if (busy) "Se șterge..." else "Șterge", color = Color(0xFFE57373)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }, enabled = !busy) { Text("Anulează", color = Color.Gray) } }
+        )
+    }
+
     fun older() {
         if (index + 1 < pages.size) { paged = true; index++; return }
         val from = pages.getOrNull(index)?.takeIf { it.hasMore }?.next ?: return
@@ -104,11 +186,31 @@ fun ReviewsSection(storePath: String, myUid: String?, myXp: Int, cardColor: Colo
             }
             else -> {
                 Box(Modifier.bringIntoViewRequester(top)) { AverageRow(stats, gold) }
-                mine?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Recenzia ta", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    ReviewCard(it, rank = Leaderboard.visibleRank(it.xp, myXp), isMine = true, gold = gold)
+                val my = mine
+                when {
+                    myUid == null -> {
+                        Spacer(Modifier.height(10.dp))
+                        SignInButton(gold = gold, signIn = signIn)
+                    }
+                    my == null -> {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { editing = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Scrie o recenzie", fontWeight = FontWeight.Bold) }
+                    }
+                    else -> {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Recenzia ta", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        ReviewCard(my, rank = Leaderboard.visibleRank(my.xp, myXp), isMine = true, gold = gold)
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { editing = true }, enabled = !busy) { Text("Editează", color = gold) }
+                            TextButton(onClick = { confirmDelete = true }, enabled = !busy) { Text("Șterge", color = Color(0xFFE57373)) }
+                        }
+                    }
                 }
                 val page = pages[index]
                 val shown = Reviews.visible(page.reviews, hidden, myUid)
@@ -208,3 +310,105 @@ private fun ReviewCard(review: Review, rank: String, isMine: Boolean, gold: Colo
         }
     }
 }
+
+/** Pentru cine nu e conectat: conectarea cu Google direct de aici (aceeași ca din Profil). */
+@Composable
+private fun SignInButton(gold: Color, signIn: suspend (android.app.Activity) -> AccountManager.Result) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            val act = activity ?: return@OutlinedButton
+            busy = true
+            scope.launch {
+                when (val result = signIn(act)) {
+                    is AccountManager.Result.Success -> Toast.makeText(context, "Te-ai conectat!", Toast.LENGTH_SHORT).show()
+                    is AccountManager.Result.Failed -> Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                    else -> Unit
+                }
+                busy = false
+            }
+        },
+        enabled = !busy && activity != null,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, gold),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(if (busy) "Se conectează..." else "Conectează-te cu Google ca să scrii o recenzie", color = gold, textAlign = TextAlign.Center)
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Scrierea sau modificarea recenziei: stele (obligatoriu) și text (opțional, max 500). */
+@Composable
+private fun ReviewEditor(initial: Review?, saving: Boolean, gold: Color, onSave: (Int, String) -> Unit, onDismiss: () -> Unit) {
+    var stars by remember { mutableIntStateOf(initial?.stars ?: 0) }
+    var text by remember { mutableStateOf(initial?.text ?: "") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colorResource(R.color.black3),
+        title = { Text(if (initial == null) "Scrie o recenzie" else "Modifică recenzia", color = gold) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    for (i in 1..5) {
+                        IconButton(onClick = { stars = i }, enabled = !saving) {
+                            Icon(
+                                if (i <= stars) Icons.Default.Star else Icons.Default.StarBorder,
+                                contentDescription = "$i stele",
+                                tint = if (i <= stars) gold else Color.Gray,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    if (stars == 0) "Alege câte stele dai." else STAR_LABELS[stars - 1],
+                    color = Color.Gray, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(Reviews.MAX_TEXT) },
+                    enabled = !saving,
+                    placeholder = { Text("Ce ți-a plăcut sau nu? (opțional)") },
+                    supportingText = { Text("${text.length}/${Reviews.MAX_TEXT}", textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth()) },
+                    minLines = 3,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        disabledTextColor = Color.LightGray,
+                        focusedBorderColor = gold,
+                        unfocusedBorderColor = Color.Gray,
+                        cursorColor = gold,
+                        focusedPlaceholderColor = Color.Gray,
+                        unfocusedPlaceholderColor = Color.Gray,
+                        focusedSupportingTextColor = Color.Gray,
+                        unfocusedSupportingTextColor = Color.Gray
+                    ),
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Recenzia apare cu numele și poza din profilul tău.",
+                    color = Color.Gray, fontSize = 12.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(stars, text) }, enabled = stars in 1..5 && !saving) {
+                Text(if (saving) "Se salvează..." else "Salvează", color = if (stars in 1..5) gold else Color.Gray)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Anulează", color = Color.Gray) } }
+    )
+}
+
+private val STAR_LABELS = listOf("Slabă", "Așa și așa", "Bună", "Foarte bună", "Excelentă")

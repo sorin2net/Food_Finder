@@ -7,16 +7,21 @@ import com.denis.shaormafinder.domain.ReviewStats
 import com.denis.shaormafinder.domain.Reviews
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.Query
+import com.google.firebase.database.ServerValue
 import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 
 /**
- * Citește recenziile unui local, doar la cerere (nu în timp real): media, paginile de câte 10
+ * Recenziile unui local. Citirile sunt la cerere (nu în timp real): media, paginile de câte 10
  * (cele mai noi întâi), lista celor ascunse de admin și recenzia ta.
  * Regulile permit cel mult 50 de recenzii pe citire, deci nimeni nu descarcă tot odată.
+ * Scrierea și ștergerea propriei recenzii schimbă media în aceeași operație (regulile o verifică).
  */
 object ReviewsRepository {
 
@@ -24,6 +29,26 @@ object ReviewsRepository {
     data class Cursor(val updatedAt: Long, val uid: String)
 
     data class Page(val reviews: List<Review>, val next: Cursor?, val hasMore: Boolean)
+
+    /** Rezultatul unei scrieri sau ștergeri. */
+    sealed class WriteResult {
+        /** Reușit; [mine] = recenzia ta după operație (null după ștergere), [stats] = media nouă. */
+        data class Done(val mine: Review?, val stats: ReviewStats?) : WriteResult()
+        /** Au trecut mai puțin de 10 secunde de la scrierea ta anterioară. */
+        object TooSoon : WriteResult()
+        /** Profilul tău online (users/{uid}) nu există încă: abia te-ai conectat. */
+        object NoProfile : WriteResult()
+        /** Contul a fost blocat de admin. */
+        object Banned : WriteResult()
+        /** Fără internet sau altă eroare. */
+        object Failed : WriteResult()
+    }
+
+    /** Numele, poza și XP-ul din profilul online; regulile cer să fie copiate exact în recenzie. */
+    private data class Profile(val name: String, val photoUrl: String?, val xp: Long)
+
+    private const val TIMEOUT_MS = 15_000L
+    private const val ATTEMPTS = 3
 
     /**
      * Baza din care citim. În debug, cu -PreviewsEmulator=true, emulatorul local Firebase
@@ -37,7 +62,7 @@ object ReviewsRepository {
      * Citire o singură dată. Nu folosim get(): pe o interogare fără rezultate (local fără recenzii)
      * get() poate să nu răspundă niciodată. Fără internet renunțăm după 15 secunde (apare „Reîncearcă”).
      */
-    private suspend fun Query.once(): DataSnapshot = withTimeout(15_000) {
+    private suspend fun Query.once(): DataSnapshot = withTimeout(TIMEOUT_MS) {
         suspendCancellableCoroutine { cont ->
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) { if (cont.isActive) cont.resumeWith(Result.success(snapshot)) }
@@ -67,13 +92,20 @@ object ReviewsRepository {
         )
     }
 
-    /** Media localului; (0, 0) dacă nu are încă recenzii; null = nu s-a putut citi. */
-    suspend fun stats(storePath: String): ReviewStats? = try {
+    private suspend fun readStats(storePath: String): ReviewStats {
         val s = db().getReference("reviewStats").child(storePath).once()
-        ReviewStats(
+        return ReviewStats(
             count = (s.child("count").value as? Number)?.toInt() ?: 0,
             sum = (s.child("sum").value as? Number)?.toInt() ?: 0
         )
+    }
+
+    private suspend fun readMine(storePath: String, uid: String): Review? =
+        db().getReference("reviews").child(storePath).child(uid).once().takeIf { it.exists() }?.let { parse(it) }
+
+    /** Media localului; (0, 0) dacă nu are încă recenzii; null = nu s-a putut citi. */
+    suspend fun stats(storePath: String): ReviewStats? = try {
+        readStats(storePath)
     } catch (e: Exception) {
         log("stats failed", e); null
     }
@@ -105,10 +137,103 @@ object ReviewsRepository {
         log("hidden failed", e); emptySet()
     }
 
-    /** Recenzia ta la acest local, sau null dacă nu ai scris încă. */
+    /** Recenzia ta la acest local, sau null dacă nu ai scris încă (sau nu s-a putut citi). */
     suspend fun mine(storePath: String, uid: String): Review? = try {
-        db().getReference("reviews").child(storePath).child(uid).once().takeIf { it.exists() }?.let { parse(it) }
+        readMine(storePath, uid)
     } catch (e: Exception) {
         log("mine failed", e); null
+    }
+
+    /**
+     * Scrie sau modifică recenzia ta: stele 1..5 și text opțional (max 500).
+     * Numele, poza și XP-ul se copiază din profilul online, cum cer regulile.
+     */
+    suspend fun save(storePath: String, uid: String, stars: Int, text: String): WriteResult {
+        if (stars !in 1..5) return WriteResult.Failed
+        return change(storePath, uid, newStars = stars) { old, profile ->
+            val review = mutableMapOf<String, Any>(
+                "stars" to stars,
+                "text" to Reviews.cleanText(text),
+                // Data primei variante rămâne; regulile nu permit schimbarea ei.
+                "createdAt" to (old?.createdAt ?: ServerValue.TIMESTAMP),
+                "updatedAt" to ServerValue.TIMESTAMP,
+                "name" to profile!!.name,
+                "xp" to profile.xp
+            )
+            profile.photoUrl?.let { review["photoUrl"] = it }
+            mapOf(
+                "reviews/$storePath/$uid" to review,
+                "userReviews/$uid/$storePath" to true,
+                "rateLimits/$uid" to ServerValue.TIMESTAMP
+            )
+        }
+    }
+
+    /** Șterge recenzia ta, împreună cu răspunsurile de sub ea. */
+    suspend fun delete(storePath: String, uid: String): WriteResult =
+        change(storePath, uid, newStars = null) { _, _ ->
+            mapOf(
+                "reviews/$storePath/$uid" to null,
+                "userReviews/$uid/$storePath" to null,
+                "replies/$storePath/$uid" to null
+            )
+        }
+
+    /**
+     * Citește recenzia veche și media, apoi scrie totul într-o singură operație, cu media nouă.
+     * Dacă altcineva a schimbat media între timp, regulile refuză: citim din nou și reîncercăm.
+     */
+    private suspend fun change(
+        storePath: String,
+        uid: String,
+        newStars: Int?,
+        values: (old: Review?, profile: Profile?) -> Map<String, Any?>
+    ): WriteResult {
+        val root = db().reference
+        repeat(ATTEMPTS) { attempt ->
+            try {
+                val profile = if (newStars != null) profile(uid) ?: return WriteResult.NoProfile else null
+                val old = readMine(storePath, uid)
+                val oldStats = readStats(storePath)
+                if (newStars == null && old == null) return WriteResult.Done(null, oldStats)
+                val stats = Reviews.statsAfter(oldStats, old?.stars, newStars)
+                val updates = values(old, profile) +
+                    ("reviewStats/$storePath" to mapOf("count" to stats.count, "sum" to stats.sum))
+                withTimeout(TIMEOUT_MS) { root.updateChildren(updates).await() }
+                log("write ok: $storePath stars=$newStars")
+                return WriteResult.Done(mine(storePath, uid), stats(storePath))
+            } catch (e: TimeoutCancellationException) {
+                // Fără internet: nu mai încercăm încă o dată (ar rămâne mai multe scrieri în coadă).
+                log("write timed out", e)
+                return WriteResult.Failed
+            } catch (e: DatabaseException) {
+                log("write refused (try ${attempt + 1})", e)
+                refusal(uid)?.let { return it }
+            } catch (e: Exception) {
+                log("write failed", e)
+                return WriteResult.Failed
+            }
+        }
+        return WriteResult.Failed
+    }
+
+    /** De ce a refuzat baza: cont blocat sau prea repede după scrierea anterioară; null = altceva (reîncercăm). */
+    private suspend fun refusal(uid: String): WriteResult? = try {
+        val r = db().reference
+        when {
+            r.child("banned").child(uid).once().exists() -> WriteResult.Banned
+            (r.child("rateLimits").child(uid).once().value as? Number)?.toLong()
+                ?.let { System.currentTimeMillis() - it < 15_000 } == true -> WriteResult.TooSoon
+            else -> null
+        }
+    } catch (e: Exception) {
+        log("refusal check failed", e); null
+    }
+
+    private suspend fun profile(uid: String): Profile? {
+        val s = db().getReference("users").child(uid).once()
+        val name = s.child("name").value as? String ?: return null
+        val xp = (s.child("xp").value as? Number)?.toLong() ?: return null
+        return Profile(name, s.child("photoUrl").value as? String, xp)
     }
 }

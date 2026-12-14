@@ -264,13 +264,29 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
      * Dacă în cont e mai mult XP decât pe telefon (ex: după reinstalare), îl recuperăm.
      */
     fun syncCloudProfile(force: Boolean = false) {
-        viewModelScope.launch {
-            val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, activeCity, force)
-            if (merged != null && merged > userPoints.value) {
-                userPoints.value = merged
-                userManager.savePoints(merged)
-            }
+        viewModelScope.launch { syncCloudProfileNow(force) }
+    }
+
+    private suspend fun syncCloudProfileNow(force: Boolean) {
+        val merged = com.denis.shaormafinder.auth.CloudProfile.sync(userPoints.value, userName.value, activeCity, force)
+        if (merged != null && merged > userPoints.value) {
+            userPoints.value = merged
+            userManager.savePoints(merged)
         }
+    }
+
+    /**
+     * Conectarea cu Google, din Profil sau din recenzii. Numele implicit e înlocuit cu numele contului Google
+     * (un nume ales rămâne), apoi profilul online e scris imediat: recenziile copiază numele și XP-ul din el.
+     */
+    suspend fun signInWithGoogle(activity: android.app.Activity): com.denis.shaormafinder.auth.AccountManager.Result {
+        val result = com.denis.shaormafinder.auth.AccountManager.signIn(activity)
+        if (result is com.denis.shaormafinder.auth.AccountManager.Result.Success) {
+            val googleName = result.user.displayName.orEmpty().trim()
+            if (userName.value == "Utilizatorule" && googleName.isNotEmpty()) updateUserName(googleName)
+            syncCloudProfileNow(force = true)
+        }
+        return result
     }
 
     private fun today(): String =

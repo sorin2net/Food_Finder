@@ -49,4 +49,20 @@ class ReviewsTest {
         val millis = 1797246300000L
         assertEquals("14 dec. 2026, 13:05", Reviews.dateLabel(millis, TimeZone.getTimeZone("Europe/Bucharest")))
     }
+
+    @Test
+    fun statsAfterCreateEditDelete() {
+        assertEquals(ReviewStats(1, 4), Reviews.statsAfter(null, null, 4))
+        assertEquals(ReviewStats(3, 12), Reviews.statsAfter(ReviewStats(2, 8), null, 4))
+        assertEquals(ReviewStats(2, 6), Reviews.statsAfter(ReviewStats(2, 8), 5, 3))
+        assertEquals(ReviewStats(1, 3), Reviews.statsAfter(ReviewStats(2, 8), 5, null))
+        assertEquals(ReviewStats(0, 0), Reviews.statsAfter(ReviewStats(1, 2), 2, null))
+    }
+
+    @Test
+    fun cleanTextTrimsAndCuts() {
+        assertEquals("bun", Reviews.cleanText("  bun \n"))
+        assertEquals(500, Reviews.cleanText("a".repeat(600)).length)
+        assertEquals("", Reviews.cleanText("   "))
+    }
 }

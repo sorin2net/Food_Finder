@@ -561,16 +561,9 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                         val act = activity ?: return@Button
                         busy = true
                         scope.launch {
-                            when (val result = com.denis.shaormafinder.auth.AccountManager.signIn(act)) {
-                                is com.denis.shaormafinder.auth.AccountManager.Result.Success -> {
-                                    // Numele implicit e înlocuit cu numele contului Google; un nume ales rămâne.
-                                    val googleName = result.user.displayName.orEmpty().trim()
-                                    if (viewModel.userName.value == "Utilizatorule" && googleName.isNotEmpty()) {
-                                        viewModel.updateUserName(googleName)
-                                    }
-                                    viewModel.syncCloudProfile(force = true)
+                            when (val result = viewModel.signInWithGoogle(act)) {
+                                is com.denis.shaormafinder.auth.AccountManager.Result.Success ->
                                     Toast.makeText(context, "Te-ai conectat!", Toast.LENGTH_SHORT).show()
-                                }
                                 is com.denis.shaormafinder.auth.AccountManager.Result.Failed ->
                                     Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
                                 else -> Unit
