@@ -657,7 +657,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
             title = { Text("Ștergi contul?", color = gold) },
             text = {
                 Text(
-                    "Contul tău din Shaorma Finder se șterge definitiv. Favoritele și XP-ul de pe telefon rămân.",
+                    "Contul tău din Shaorma Finder se șterge definitiv, împreună cu recenziile și răspunsurile tale. Favoritele și XP-ul de pe telefon rămân.",
                     color = Color.White
                 )
             },
@@ -672,7 +672,7 @@ private fun AccountCard(viewModel: DashboardViewModel) {
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.Deleted -> "Contul a fost șters."
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.Cancelled -> "Ștergerea a fost anulată. Contul a rămas neatins."
                                 com.denis.shaormafinder.auth.AccountManager.DeleteResult.WrongAccount -> "Alege același cont Google ca să-l ștergi. Nu s-a șters nimic."
-                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Încearcă din nou."
+                                com.denis.shaormafinder.auth.AccountManager.DeleteResult.Failed -> "Nu am putut șterge contul. Verifică internetul și încearcă din nou."
                             }
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             busy = false

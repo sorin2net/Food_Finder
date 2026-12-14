@@ -133,7 +133,8 @@ object AccountManager {
     suspend fun deleteAccount(activity: Activity): DeleteResult {
         val user = auth.currentUser ?: return DeleteResult.Deleted
         if (!recentlySignedIn(user)) reauthenticate(activity, user)?.let { return it }
-        // Profilul public (nume, poză, XP), cât încă suntem conectați.
+        // Recenziile și răspunsurile tale, apoi profilul public (nume, poză, XP), cât încă suntem conectați.
+        if (!ReviewsRepository.deleteAllMine(user.uid)) return DeleteResult.Failed
         if (!CloudProfile.delete()) return DeleteResult.Failed
         return try {
             user.delete().await()

@@ -440,6 +440,45 @@ object ReviewsRepository {
         }
 
     /**
+     * La ștergerea contului: toate recenziile tale (fiecare cu media ei și firul de răspunsuri de sub ea),
+     * apoi toate răspunsurile tale de la alte recenzii și cele două indexuri. Le găsim după indexuri
+     * (userReviews, userReplies), fără să citim toate localurile. rateLimits rămâne (regulile nu-l lasă șters).
+     * Fals dacă ceva n-a mers: atunci contul nu se șterge, ca să poți încerca din nou.
+     */
+    suspend fun deleteAllMine(uid: String): Boolean {
+        try {
+            val root = db().reference
+            val stores = root.child("userReviews").child(uid).once().children.flatMap { city ->
+                city.children.mapNotNull { store -> store.key?.let { "${city.key}/$it" } }
+            }
+            for (store in stores) {
+                if (delete(store, uid) !is WriteResult.Done) {
+                    log("delete all: review $store failed"); return false
+                }
+            }
+            // Răspunsurile rămase (cele de sub recenziile tale s-au dus deja cu firul; ștergerea unuia lipsă e permisă).
+            val values = mutableMapOf<String, Any?>()
+            root.child("userReplies").child(uid).once().children.forEach { city ->
+                city.children.forEach { store ->
+                    store.children.forEach { review ->
+                        review.children.forEach { reply ->
+                            values["replies/${city.key}/${store.key}/${review.key}/${reply.key}"] = null
+                        }
+                    }
+                }
+            }
+            values["userReplies/$uid"] = null
+            values["userReviews/$uid"] = null
+            withTimeout(TIMEOUT_MS) { root.updateChildren(values).await() }
+            log("delete all ok: ${stores.size} recenzii, ${values.size - 2} răspunsuri")
+            return true
+        } catch (e: Exception) {
+            rethrowIfCancelled(e)
+            log("delete all failed", e); return false
+        }
+    }
+
+    /**
      * Citește recenzia veche și media, apoi scrie totul într-o singură operație, cu media nouă.
      * Dacă altcineva a schimbat media între timp, regulile refuză: citim din nou și reîncercăm.
      */
