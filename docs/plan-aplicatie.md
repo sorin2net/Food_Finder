@@ -177,3 +177,4 @@ Se citește la începutul fiecărei sesiuni și se actualizează după fiecare p
 - Ordinea la egalitate de XP e acum după uid (ordinea din Firebase), ca paginile să se lege fără goluri.
 - Cod: `domain/Leaderboard.kt` (`merge`, `withMe`, `firstShown`), `auth/LeaderboardRepository.kt` (`page`), `ProfileScreen.kt` (`LeaderboardCard`). 4 teste noi, 72 în total.
 - Testat pe emulator (release): redenumire vizibilă imediat în rând și salvată în cont; cu o versiune temporară cu pagini de 2 și 3 rânduri vizibile: paginile se leagă corect până la ultimul loc, în ambele taburi, iar butonul te readuce la rândul tău. 0 erori FATAL.
+- Poza din colțul ecranului Acasă (`Topbar.kt`) folosește acum aceeași ordine ca Profilul: poza aleasă în aplicație, apoi poza contului Google, apoi imaginea implicită. Înainte arăta imaginea implicită chiar dacă erai conectat cu poză Google. Verificat pe emulator.
