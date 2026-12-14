@@ -67,7 +67,12 @@ fun ReviewsSection(
     myXp: Int,
     cardColor: Color,
     gold: Color,
-    signIn: suspend (android.app.Activity) -> AccountManager.Result
+    signIn: suspend (android.app.Activity) -> AccountManager.Result,
+    // Adminul vede și ce e ascuns (marcat) și are în meniu Ascunde, Șterge, Blocare cont.
+    isAdmin: Boolean = false,
+    // Utilizatorii blocați de tine pe acest telefon: nu le arătăm recenziile și răspunsurile.
+    blocked: Set<String> = emptySet(),
+    onBlock: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     // Editorul (recenzie nouă sau modificarea celei existente) și confirmarea ștergerii.
@@ -83,6 +88,12 @@ fun ReviewsSection(
     var replyTo by remember(storePath) { mutableStateOf<Review?>(null) }
     var replyToDelete by remember(storePath) { mutableStateOf<Reply?>(null) }
     var expanded by remember(storePath) { mutableStateOf(emptySet<String>()) }
+    // Ferestrele de raportare, blocare și moderare: ce recenzie (și, eventual, ce răspuns) privesc.
+    var reportTarget by remember(storePath) { mutableStateOf<Pair<Review, Reply?>?>(null) }
+    var blockTarget by remember(storePath) { mutableStateOf<Pair<String, String>?>(null) }
+    var banTarget by remember(storePath) { mutableStateOf<Pair<String, String>?>(null) }
+    var adminDeleteReview by remember(storePath) { mutableStateOf<Review?>(null) }
+    var adminDeleteReply by remember(storePath) { mutableStateOf<Reply?>(null) }
     // Paginile deja citite (înapoi nu mai citim nimic) și de unde continuă fiecare.
     var pages by remember(storePath) { mutableStateOf<List<ReviewsRepository.Page>>(emptyList()) }
     var index by remember(storePath) { mutableIntStateOf(0) }
@@ -128,13 +139,15 @@ fun ReviewsSection(
                 result.replies?.let { replies = it }
                 okText
             }
+            ReviewsRepository.WriteResult.Reported -> okText
             ReviewsRepository.WriteResult.TooSoon -> "Așteaptă câteva secunde și încearcă din nou."
             ReviewsRepository.WriteResult.NoProfile -> "Profilul tău încă se salvează. Încearcă din nou peste câteva secunde."
             ReviewsRepository.WriteResult.Banned -> "Contul tău nu mai poate scrie recenzii sau răspunsuri."
             ReviewsRepository.WriteResult.Failed -> "Nu am putut salva. Verifică internetul și încearcă din nou."
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        return result is ReviewsRepository.WriteResult.Done || result is ReviewsRepository.WriteResult.ReplyDone
+        return result is ReviewsRepository.WriteResult.Done || result is ReviewsRepository.WriteResult.ReplyDone ||
+            result == ReviewsRepository.WriteResult.Reported
     }
 
     fun save(stars: Int, text: String) {
@@ -193,6 +206,136 @@ fun ReviewsSection(
         }
     }
 
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    fun sendReport(review: Review, reply: Reply?, reason: String) {
+        val uid = myUid ?: return
+        busy = true
+        scope.launch {
+            val result = ReviewsRepository.report(storePath, review.uid, reply?.id, uid, reason)
+            if (applyResult(result, "Mulțumim! Un moderator va verifica.")) reportTarget = null
+            busy = false
+        }
+    }
+
+    // ---------- Admin ----------
+
+    fun toggleHidden(id: String) {
+        val hide = id !in hidden
+        busy = true
+        scope.launch {
+            if (ReviewsRepository.setHidden(storePath, id, hide)) {
+                hidden = if (hide) hidden + id else hidden - id
+                toast(if (hide) "Ascuns: ceilalți nu îl mai văd." else "Arătat din nou.")
+            } else toast("Nu am putut salva. Verifică internetul.")
+            busy = false
+        }
+    }
+
+    fun deleteReviewAsAdmin(review: Review) {
+        busy = true
+        scope.launch {
+            val newStats = ReviewsRepository.adminDeleteReview(storePath, review.uid)
+            if (newStats != null) {
+                stats = newStats
+                pages = pages.map { page -> page.copy(reviews = page.reviews.filter { it.uid != review.uid }) }
+                replies = replies - review.uid
+                hidden = hidden - review.uid
+                if (mine?.uid == review.uid) mine = null
+                adminDeleteReview = null
+                toast("Recenzia a fost ștearsă.")
+            } else toast("Nu am putut șterge. Verifică internetul.")
+            busy = false
+        }
+    }
+
+    fun deleteReplyAsAdmin(reply: Reply) {
+        busy = true
+        scope.launch {
+            if (ReviewsRepository.adminDeleteReply(storePath, reply)) {
+                replies = replies + (reply.reviewUid to replies[reply.reviewUid].orEmpty().filter { it.id != reply.id })
+                hidden = hidden - reply.id
+                adminDeleteReply = null
+                toast("Răspunsul a fost șters.")
+            } else toast("Nu am putut șterge. Verifică internetul.")
+            busy = false
+        }
+    }
+
+    /** Opțiunile din „⋮”: raportare și blocare pentru conținutul altora, moderare pentru admin. */
+    fun menuFor(review: Review, reply: Reply?): List<MenuItem> {
+        val authorUid = reply?.uid ?: review.uid
+        val authorName = reply?.name ?: review.name
+        val id = reply?.id ?: review.uid
+        val items = mutableListOf<MenuItem>()
+        if (authorUid != myUid) {
+            items += MenuItem("Raportează") {
+                if (myUid == null) toast("Conectează-te cu Google ca să raportezi.") else reportTarget = review to reply
+            }
+            items += MenuItem("Blochează utilizatorul") { blockTarget = authorUid to authorName }
+        }
+        if (isAdmin) {
+            items += MenuItem(if (id in hidden) "Moderator: arată din nou" else "Moderator: ascunde") { toggleHidden(id) }
+            if (reply == null) items += MenuItem("Moderator: șterge recenzia", danger = true) { adminDeleteReview = review }
+            else if (reply.uid != myUid) items += MenuItem("Moderator: șterge răspunsul", danger = true) { adminDeleteReply = reply }
+            if (authorUid != myUid) items += MenuItem("Moderator: blocare cont") { banTarget = authorUid to authorName }
+        }
+        return items
+    }
+
+    reportTarget?.let { (review, reply) ->
+        ReportDialog(
+            what = if (reply != null) "răspunsul lui ${reply.name}" else "recenzia lui ${review.name}",
+            busy = busy,
+            gold = gold,
+            onSend = { sendReport(review, reply, it) },
+            onDismiss = { if (!busy) reportTarget = null }
+        )
+    }
+    blockTarget?.let { (uid, name) ->
+        ConfirmDialog(
+            title = "Blochezi pe $name?",
+            text = "Nu mai vezi recenziile și răspunsurile lui pe acest telefon. Îl poți debloca din Profil.",
+            confirm = "Blochează",
+            busy = false,
+            gold = gold,
+            onConfirm = {
+                onBlock(uid)
+                blockTarget = null
+                toast("Nu mai vezi ce scrie $name.")
+            },
+            onDismiss = { blockTarget = null }
+        )
+    }
+    banTarget?.let { (uid, name) ->
+        BanDialog(uid = uid, name = name, gold = gold, onDone = { toast(it); banTarget = null }, onDismiss = { banTarget = null })
+    }
+    adminDeleteReview?.let { review ->
+        ConfirmDialog(
+            title = "Ștergi recenzia lui ${review.name}?",
+            text = "Se șterg și răspunsurile de sub ea, iar media se recalculează. Nu se poate anula.",
+            confirm = "Șterge",
+            busy = busy,
+            gold = gold,
+            onConfirm = { deleteReviewAsAdmin(review) },
+            onDismiss = { adminDeleteReview = null }
+        )
+    }
+    adminDeleteReply?.let { reply ->
+        ConfirmDialog(
+            title = "Ștergi răspunsul lui ${reply.name}?",
+            text = "Nu se poate anula.",
+            confirm = "Șterge",
+            busy = busy,
+            gold = gold,
+            onConfirm = { deleteReplyAsAdmin(reply) },
+            onDismiss = { adminDeleteReply = null }
+        )
+    }
+
+    // Ce nu arătăm: ascunsele de admin (adminul le vede, marcate) și cele de la utilizatorii blocați de tine.
+    val hiddenForMe = if (isAdmin) emptySet() else hidden
+
     replyTo?.let { review ->
         ReplyEditor(
             to = review.name,
@@ -219,7 +362,9 @@ fun ReviewsSection(
     fun Thread(review: Review, replyButton: Boolean = true) {
         RepliesBlock(
             review = review,
-            replies = Reviews.visibleReplies(replies[review.uid], hidden),
+            replies = Reviews.visibleReplies(replies[review.uid], hiddenForMe, blocked),
+            hidden = if (isAdmin) hidden else emptySet(),
+            menuFor = { menuFor(review, it) },
             myUid = myUid,
             expanded = review.uid in expanded,
             busy = busy,
@@ -303,7 +448,12 @@ fun ReviewsSection(
                         Spacer(Modifier.height(10.dp))
                         Text("Recenzia ta", color = gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        ReviewCard(my, rank = Leaderboard.visibleRank(my.xp, myXp), isMine = true, gold = gold)
+                        ReviewCard(
+                            my, rank = Leaderboard.visibleRank(my.xp, myXp), isMine = true, gold = gold,
+                            // Autorul află că recenzia lui e ascunsă, ca să nu creadă că ceilalți o văd.
+                            tag = if (my.uid in hidden) "Ascunsă de moderator: ceilalți nu o văd." else null,
+                            menu = { ItemMenu(menuFor(my, null), enabled = !busy) }
+                        )
                         // La recenzia ta, „Răspunde” stă pe același rând cu Editează și Șterge.
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = { replyTo = my }, enabled = !busy) { Text("Răspunde", color = gold) }
@@ -315,10 +465,14 @@ fun ReviewsSection(
                     }
                 }
                 val page = pages[index]
-                val shown = Reviews.visible(page.reviews, hidden, myUid)
+                val shown = Reviews.visible(page.reviews, hiddenForMe, myUid, blocked)
                 shown.forEach { review ->
                     Spacer(Modifier.height(10.dp))
-                    ReviewCard(review, rank = Leaderboard.visibleRank(review.xp, myXp), isMine = false, gold = gold)
+                    ReviewCard(
+                        review, rank = Leaderboard.visibleRank(review.xp, myXp), isMine = false, gold = gold,
+                        tag = if (review.uid in hidden) "Ascunsă (o vezi doar tu, ca moderator)" else null,
+                        menu = { ItemMenu(menuFor(review, null), enabled = !busy) }
+                    )
                     Thread(review)
                 }
                 // Din media știm câte recenzii sunt în total: dacă le-am citit deja pe toate, nu mai oferim „Mai vechi”.
@@ -376,7 +530,14 @@ private fun Stars(full: Int, gold: Color, size: Dp) {
 }
 
 @Composable
-private fun ReviewCard(review: Review, rank: String, isMine: Boolean, gold: Color) {
+private fun ReviewCard(
+    review: Review,
+    rank: String,
+    isMine: Boolean,
+    gold: Color,
+    tag: String? = null,
+    menu: @Composable () -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -403,7 +564,9 @@ private fun ReviewCard(review: Review, rank: String, isMine: Boolean, gold: Colo
                 )
                 Text(rank, color = Color.Gray, fontSize = 12.sp, maxLines = 1)
             }
+            menu()
         }
+        if (tag != null) Text(tag, color = DangerRed, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Stars(review.stars, gold, 15.dp)
@@ -431,6 +594,8 @@ private fun RepliesBlock(
     onToggle: () -> Unit,
     onReply: () -> Unit,
     onDelete: (Reply) -> Unit,
+    hidden: Set<String>,
+    menuFor: (Reply) -> List<MenuItem>,
     replyButton: Boolean = true
 ) {
     val showReply = replyButton && myUid != null
@@ -439,7 +604,12 @@ private fun RepliesBlock(
         val shown = if (expanded) replies else replies.take(Reviews.REPLIES_SHOWN)
         shown.forEach { reply ->
             Spacer(Modifier.height(6.dp))
-            ReplyCard(reply, isAuthor = reply.uid == review.uid, isMine = reply.uid == myUid, busy = busy, gold = gold, onDelete = { onDelete(reply) })
+            ReplyCard(
+                reply, isAuthor = reply.uid == review.uid, isMine = reply.uid == myUid, busy = busy, gold = gold,
+                onDelete = { onDelete(reply) },
+                tag = if (reply.id in hidden) "Ascuns (îl vezi doar tu, ca moderator)" else null,
+                menu = { ItemMenu(menuFor(reply), enabled = !busy) }
+            )
         }
         val showToggle = replies.size > Reviews.REPLIES_SHOWN
         if (!showToggle && !showReply) return@Column
@@ -461,7 +631,16 @@ private fun RepliesBlock(
 }
 
 @Composable
-private fun ReplyCard(reply: Reply, isAuthor: Boolean, isMine: Boolean, busy: Boolean, gold: Color, onDelete: () -> Unit) {
+private fun ReplyCard(
+    reply: Reply,
+    isAuthor: Boolean,
+    isMine: Boolean,
+    busy: Boolean,
+    gold: Color,
+    onDelete: () -> Unit,
+    tag: String? = null,
+    menu: @Composable () -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -470,13 +649,17 @@ private fun ReplyCard(reply: Reply, isAuthor: Boolean, isMine: Boolean, busy: Bo
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                reply.name + if (isMine) " (tu)" else "",
-                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-            )
-            if (isAuthor) Text("  autorul recenziei", color = gold, fontSize = 11.sp, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Text(
+                    reply.name + if (isMine) " (tu)" else "",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isAuthor) Text("  autorul recenziei", color = gold, fontSize = 11.sp, maxLines = 1)
+            }
+            menu()
         }
+        if (tag != null) Text(tag, color = DangerRed, fontSize = 11.sp)
         Text(Reviews.dateLabel(reply.createdAt), color = Color.Gray, fontSize = 11.sp)
         Spacer(Modifier.height(2.dp))
         Text(reply.text, color = Color.White, fontSize = 13.sp)

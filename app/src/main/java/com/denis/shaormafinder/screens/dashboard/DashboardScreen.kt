@@ -25,7 +25,8 @@ fun DashboardScreen(
     onCategoryClick: (id: String, title: String) -> Unit,
     onStoreClick: (StoreModel) -> Unit,
     onBannerClick: () -> Unit,
-    viewModel: DashboardViewModel
+    viewModel: DashboardViewModel,
+    onOpenReports: () -> Unit = {}
 ) {
 
     val categoryList by viewModel.loadCategory().observeAsState(initial = emptyList())
@@ -106,7 +107,7 @@ fun DashboardScreen(
                     )
                 }
                 "Profil" -> {
-                    ProfileScreen(viewModel = viewModel)
+                    ProfileScreen(viewModel = viewModel, onOpenReports = onOpenReports)
                 }
             }
         }

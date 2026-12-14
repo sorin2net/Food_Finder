@@ -27,6 +27,20 @@ data class Reply(
     val createdAt: Long
 )
 
+/** Un raport trimis de un utilizator, din reports/{id}. Îl citește doar adminul. */
+data class Report(
+    val id: String,
+    val city: String,
+    val storeKey: String,
+    val reviewUid: String,
+    val replyId: String?,
+    val reporterUid: String,
+    val reason: String,
+    val createdAt: Long
+) {
+    val storePath: String get() = "$city/$storeKey"
+}
+
 /** Media unui local, din reviewStats/{local}: câte recenzii și suma stelelor. */
 data class ReviewStats(val count: Int, val sum: Int) {
     val average: Double? get() = if (count > 0) sum.toDouble() / count else null
@@ -43,6 +57,9 @@ object Reviews {
     /** Cel mult atâtea caractere într-un răspuns (la fel ca în reguli). */
     const val MAX_REPLY = 300
 
+    /** Motivele din care alegi când raportezi o recenzie sau un răspuns. */
+    val REPORT_REASONS = listOf("Limbaj vulgar sau jignitor", "Spam sau reclamă", "Informații false sau înșelătoare", "Altceva")
+
     /** Câte răspunsuri arătăm sub o recenzie înainte de „Vezi toate”. */
     const val REPLIES_SHOWN = 2
 
@@ -50,8 +67,8 @@ object Reviews {
     fun cleanReply(text: String): String = text.trim().take(MAX_REPLY)
 
     /** Răspunsurile de afișat sub o recenzie: fără cele ascunse de admin și fără cele goale, cele mai vechi întâi. */
-    fun visibleReplies(replies: List<Reply>?, hidden: Set<String>): List<Reply> =
-        replies.orEmpty().filter { it.id !in hidden && it.text.isNotBlank() }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+    fun visibleReplies(replies: List<Reply>?, hidden: Set<String>, blocked: Set<String> = emptySet()): List<Reply> =
+        replies.orEmpty().filter { it.id !in hidden && it.uid !in blocked && it.text.isNotBlank() }.sortedWith(compareBy({ it.createdAt }, { it.id }))
 
     /** „1 răspuns”, „5 răspunsuri”, „20 de răspunsuri”. */
     fun replyCountLabel(n: Int): String = when {
@@ -91,8 +108,8 @@ object Reviews {
      * Ce arătăm dintr-o pagină: fără recenziile ascunse de admin și fără a ta
      * (a ta apare separat, deasupra listei).
      */
-    fun visible(page: List<Review>, hidden: Set<String>, myUid: String?): List<Review> =
-        page.filter { it.uid !in hidden && it.uid != myUid && it.stars in 1..5 }
+    fun visible(page: List<Review>, hidden: Set<String>, myUid: String?, blocked: Set<String> = emptySet()): List<Review> =
+        page.filter { it.uid !in hidden && it.uid !in blocked && it.uid != myUid && it.stars in 1..5 }
 
     /** „14 dec. 2026, 13:05”, în ora României. */
     fun dateLabel(millis: Long, zone: TimeZone = TimeZone.getTimeZone("Europe/Bucharest")): String {

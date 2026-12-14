@@ -62,7 +62,10 @@ fun StoreDetailScreen(
     onOpenMap: () -> Unit,
     onBackClick: () -> Unit,
     myXp: Int = 0,
-    signIn: suspend (android.app.Activity) -> com.denis.shaormafinder.auth.AccountManager.Result
+    signIn: suspend (android.app.Activity) -> com.denis.shaormafinder.auth.AccountManager.Result,
+    isAdmin: Boolean = false,
+    blockedUsers: Set<String> = emptySet(),
+    onBlockUser: (String) -> Unit = {}
 ) {
     val me by com.denis.shaormafinder.auth.AccountManager.user.collectAsState()
     val context = LocalContext.current
@@ -234,7 +237,9 @@ fun StoreDetailScreen(
             // Recenziile utilizatorilor (nu de pe Google): media, a ta și lista pe pagini.
             // Localul e identificat prin oraș + cheie, ca în StoresByCity/{oraș}/{cheie}.
             if (store.firebaseKey.isNotEmpty() && store.CityKey.isNotEmpty()) {
-                ReviewsSection(storePath = "${store.CityKey}/${store.firebaseKey}", myUid = me?.uid, myXp = myXp, cardColor = cardColor, gold = gold, signIn = signIn)
+                ReviewsSection(storePath = "${store.CityKey}/${store.firebaseKey}", myUid = me?.uid, myXp = myXp, cardColor = cardColor, gold = gold, signIn = signIn,
+                    isAdmin = isAdmin, blocked = blockedUsers, onBlock = onBlockUser
+                )
             }
 
             Row(

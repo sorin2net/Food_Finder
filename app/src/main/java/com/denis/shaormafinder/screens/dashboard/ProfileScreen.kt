@@ -59,7 +59,7 @@ import com.denis.shaormafinder.utils.InterstitialAds
 import java.io.File
 
 @Composable
-fun ProfileScreen(viewModel: DashboardViewModel) {
+fun ProfileScreen(viewModel: DashboardViewModel, onOpenReports: () -> Unit = {}) {
     val context = LocalContext.current
 
     var showEditDialog by remember { mutableStateOf(false) }
@@ -232,6 +232,8 @@ fun ProfileScreen(viewModel: DashboardViewModel) {
 
             Spacer(modifier = Modifier.height(16.dp))
             AccountCard(viewModel)
+
+            ModerationCard(viewModel, onOpenReports)
 
             Spacer(modifier = Modifier.height(16.dp))
             LeaderboardCard(viewModel)
@@ -531,6 +533,52 @@ private tailrec fun Context.findActivityForAds(): android.app.Activity? = when (
 }
 
 /** Contul Google: conectare, deconectare, ștergere. Necesar doar pentru recenzii și clasament. */
+/**
+ * Utilizatorii blocați de tine pe acest telefon (cu „Deblochează toți”) și, pentru admin, intrarea la rapoarte.
+ * Nu apare deloc dacă nu e nimic de arătat.
+ */
+@Composable
+private fun ModerationCard(viewModel: DashboardViewModel, onOpenReports: () -> Unit) {
+    val blocked = viewModel.blockedUsers
+    val admin = viewModel.isAdmin
+    if (blocked.isEmpty() && !admin) return
+    val gold = colorResource(R.color.gold)
+    Spacer(modifier = Modifier.height(16.dp))
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = colorResource(R.color.black3)),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (admin) {
+                Text("Moderator", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onOpenReports,
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Rapoarte", fontWeight = FontWeight.Bold) }
+            }
+            if (admin && blocked.isNotEmpty()) Spacer(modifier = Modifier.height(12.dp))
+            if (blocked.isNotEmpty()) {
+                if (!admin) {
+                    Text("Utilizatori blocați", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Text(
+                    if (blocked.size == 1) "Ai blocat un utilizator: nu-i vezi recenziile și răspunsurile."
+                    else "Ai blocat ${blocked.size} utilizatori: nu le vezi recenziile și răspunsurile.",
+                    color = Color.Gray, fontSize = 13.sp
+                )
+                TextButton(onClick = { viewModel.unblockAllUsers() }, contentPadding = PaddingValues(0.dp)) {
+                    Text("Deblochează toți", color = gold)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AccountCard(viewModel: DashboardViewModel) {
     val context = LocalContext.current

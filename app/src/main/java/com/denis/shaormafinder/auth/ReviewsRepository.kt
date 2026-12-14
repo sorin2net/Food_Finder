@@ -3,6 +3,7 @@ package com.denis.shaormafinder.auth
 import android.util.Log
 import com.denis.shaormafinder.BuildConfig
 import com.denis.shaormafinder.domain.Reply
+import com.denis.shaormafinder.domain.Report
 import com.denis.shaormafinder.domain.Review
 import com.denis.shaormafinder.domain.ReviewStats
 import com.denis.shaormafinder.domain.Reviews
@@ -42,6 +43,8 @@ object ReviewsRepository {
          * null dacă recitirea n-a mers (atunci [reply] e răspunsul scris, cu ora telefonului).
          */
         data class ReplyDone(val replies: Map<String, List<Reply>>?, val reply: Reply?) : WriteResult()
+        /** Raportul a fost trimis. */
+        object Reported : WriteResult()
         /** Au trecut mai puțin de 10 secunde de la scrierea ta anterioară. */
         object TooSoon : WriteResult()
         /** Profilul tău online (users/{uid}) nu există încă: abia te-ai conectat. */
@@ -239,6 +242,151 @@ object ReviewsRepository {
             log("reply delete failed", e)
             WriteResult.Failed
         }
+    }
+
+    // ---------- Raportare ----------
+
+    /**
+     * Raportează recenzia lui [reviewUid] sau, cu [replyId], un răspuns de sub ea.
+     * Se scrie odată cu rateLimits (cel mult un raport, recenzie sau răspuns la 10 secunde).
+     */
+    suspend fun report(storePath: String, reviewUid: String, replyId: String?, uid: String, reason: String): WriteResult {
+        val city = storePath.substringBefore('/')
+        val key = storePath.substringAfter('/')
+        val root = db().reference
+        return try {
+            val id = root.child("reports").push().key ?: return WriteResult.Failed
+            val report = mutableMapOf<String, Any>(
+                "city" to city,
+                "storeKey" to key,
+                "reviewUid" to reviewUid,
+                "reporterUid" to uid,
+                "reason" to reason.trim().take(200),
+                "createdAt" to ServerValue.TIMESTAMP
+            )
+            replyId?.let { report["replyId"] = it }
+            withTimeout(TIMEOUT_MS) {
+                root.updateChildren(mapOf("reports/$id" to report, "rateLimits/$uid" to ServerValue.TIMESTAMP)).await()
+            }
+            log("report ok: $storePath/$reviewUid/${replyId ?: "-"}")
+            WriteResult.Reported
+        } catch (e: TimeoutCancellationException) {
+            log("report timed out", e); WriteResult.Failed
+        } catch (e: DatabaseException) {
+            log("report refused", e); refusal(uid) ?: WriteResult.Failed
+        } catch (e: Exception) {
+            rethrowIfCancelled(e)
+            log("report failed", e); WriteResult.Failed
+        }
+    }
+
+    // ---------- Admin (admins/{uid} = true, pus doar din consolă) ----------
+
+    /** Ești admin? Fals și dacă nu s-a putut citi. */
+    suspend fun isAdmin(uid: String): Boolean = try {
+        db().getReference("admins").child(uid).once().value == true
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("admin check failed", e); false
+    }
+
+    /** Toate rapoartele, cele mai noi întâi; null = nu s-au putut citi. */
+    suspend fun reports(): List<Report>? = try {
+        db().getReference("reports").once().children.mapNotNull { s ->
+            Report(
+                id = s.key ?: return@mapNotNull null,
+                city = s.child("city").value as? String ?: return@mapNotNull null,
+                storeKey = s.child("storeKey").value as? String ?: return@mapNotNull null,
+                reviewUid = s.child("reviewUid").value as? String ?: return@mapNotNull null,
+                replyId = s.child("replyId").value as? String,
+                reporterUid = s.child("reporterUid").value as? String ?: "",
+                reason = s.child("reason").value as? String ?: "",
+                createdAt = (s.child("createdAt").value as? Number)?.toLong() ?: 0L
+            )
+        }.sortedByDescending { it.createdAt }
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("reports failed", e); null
+    }
+
+    /** Ce s-a raportat: textul recenziei sau al răspunsului și numele autorului; null dacă nu mai există. */
+    suspend fun reportedText(report: Report): Pair<String, String>? = try {
+        val r = db().reference
+        if (report.replyId != null) {
+            val s = r.child("replies").child(report.storePath).child(report.reviewUid).child(report.replyId).once()
+            (s.child("name").value as? String)?.let { it to (s.child("text").value as? String ?: "") }
+        } else {
+            val s = r.child("reviews").child(report.storePath).child(report.reviewUid).once()
+            (s.child("name").value as? String)?.let { it to (s.child("text").value as? String ?: "").ifBlank { "(doar stele)" } }
+        }
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("reported text failed", e); null
+    }
+
+    /** Închide (șterge) un raport. */
+    suspend fun closeReport(id: String): Boolean = adminWrite(mapOf("reports/$id" to null))
+
+    /** Ascunde sau arată din nou o recenzie (după uid) sau un răspuns (după id). */
+    suspend fun setHidden(storePath: String, id: String, hidden: Boolean): Boolean =
+        adminWrite(mapOf("hidden/$storePath/$id" to if (hidden) true else null))
+
+    /** Contul e blocat de admin? Null = nu s-a putut citi. */
+    suspend fun isBanned(uid: String): Boolean? = try {
+        db().getReference("banned").child(uid).once().exists()
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("banned check failed", e); null
+    }
+
+    /** Blochează sau deblochează un cont: cel blocat nu mai poate scrie recenzii, răspunsuri sau rapoarte. */
+    suspend fun setBanned(uid: String, banned: Boolean): Boolean =
+        adminWrite(mapOf("banned/$uid" to if (banned) true else null))
+
+    /** Adminul șterge răspunsul [reply] al altcuiva. */
+    suspend fun adminDeleteReply(storePath: String, reply: Reply): Boolean =
+        adminWrite(mapOf("replies/$storePath/${reply.reviewUid}/${reply.id}" to null, "hidden/$storePath/${reply.id}" to null))
+
+    /**
+     * Adminul șterge recenzia lui [reviewUid], cu firul de răspunsuri, iar media scade în aceeași operație.
+     * Întoarce media nouă; null dacă n-a mers. Dacă media s-a schimbat între timp, reîncearcă.
+     */
+    suspend fun adminDeleteReview(storePath: String, reviewUid: String): ReviewStats? {
+        repeat(ATTEMPTS) { attempt ->
+            try {
+                val old = readMine(storePath, reviewUid) ?: return readStats(storePath)
+                val stats = Reviews.statsAfter(readStats(storePath), old.stars, null)
+                // Răspunsurile ascunse de sub ea nu mai au rost în hidden după ce firul dispare.
+                val replyIds = db().getReference("replies").child(storePath).child(reviewUid).once().children.mapNotNull { it.key }
+                val values = mutableMapOf<String, Any?>(
+                    "reviews/$storePath/$reviewUid" to null,
+                    "reviewStats/$storePath" to mapOf("count" to stats.count, "sum" to stats.sum),
+                    "replies/$storePath/$reviewUid" to null,
+                    "hidden/$storePath/$reviewUid" to null
+                )
+                replyIds.forEach { values["hidden/$storePath/$it"] = null }
+                withTimeout(TIMEOUT_MS) { db().reference.updateChildren(values).await() }
+                log("admin deleted review $storePath/$reviewUid")
+                return stats
+            } catch (e: TimeoutCancellationException) {
+                log("admin delete timed out", e); return null
+            } catch (e: DatabaseException) {
+                log("admin delete refused (try ${attempt + 1})", e)
+            } catch (e: Exception) {
+                rethrowIfCancelled(e)
+                log("admin delete failed", e); return null
+            }
+        }
+        return null
+    }
+
+    private suspend fun adminWrite(values: Map<String, Any?>): Boolean = try {
+        withTimeout(TIMEOUT_MS) { db().reference.updateChildren(values).await() }
+        log("admin write ok: ${values.keys}")
+        true
+    } catch (e: Exception) {
+        rethrowIfCancelled(e)
+        log("admin write failed", e); false
     }
 
     /** Recenzia ta la acest local, sau null dacă nu ai scris încă (sau nu s-a putut citi). */

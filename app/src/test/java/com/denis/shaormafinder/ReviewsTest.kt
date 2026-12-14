@@ -84,4 +84,12 @@ class ReviewsTest {
         assertEquals("20 de răspunsuri", Reviews.replyCountLabel(20))
         assertEquals("113 răspunsuri", Reviews.replyCountLabel(113))
     }
+
+    @Test
+    fun blockedUsersAreFilteredOut() {
+        val page = listOf(r("a"), r("b"), r("c"), r("me"))
+        assertEquals(listOf("a"), Reviews.visible(page, hidden = setOf("c"), myUid = "me", blocked = setOf("b")).map { it.uid })
+        val replies = listOf(Reply("x1", "a", "b", "B", "ok", 1), Reply("x2", "a", "c", "C", "ok", 2))
+        assertEquals(listOf("x2"), Reviews.visibleReplies(replies, emptySet(), blocked = setOf("b")).map { it.id })
+    }
 }

@@ -137,6 +137,25 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     // ---------- Filtru de oraș ----------
     private val cityPrefs = application.getSharedPreferences("city_prefs", Context.MODE_PRIVATE)
 
+    // Utilizatorii blocați de tine: recenziile și răspunsurile lor nu mai apar pe telefonul acesta.
+    private val blockedPrefs = application.getSharedPreferences("blocked_users", Context.MODE_PRIVATE)
+    var blockedUsers by mutableStateOf(blockedPrefs.getStringSet("uids", null)?.toSet() ?: emptySet())
+        private set
+
+    fun blockUser(uid: String) {
+        blockedUsers = blockedUsers + uid
+        blockedPrefs.edit().putStringSet("uids", blockedUsers).apply()
+    }
+
+    fun unblockAllUsers() {
+        blockedUsers = emptySet()
+        blockedPrefs.edit().remove("uids").apply()
+    }
+
+    /** Contul conectat e admin (admins/{uid} = true, pus doar din consolă)? */
+    var isAdmin by mutableStateOf(false)
+        private set
+
     /** Ce a ales utilizatorul: "Lângă mine" (implicit), "Toate orașele" sau un oraș anume. */
     var citySelection by mutableStateOf(Cities.decode(cityPrefs.getString("selection", null)))
         private set
@@ -223,6 +242,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             com.denis.shaormafinder.utils.NetworkReconnects.count(getApplication()).collect { n ->
                 if (n > 0) syncCloudProfile(force = true)
+            }
+        }
+        // Adminul vede butoanele de moderare și rapoartele; se verifică la fiecare schimbare de cont.
+        viewModelScope.launch {
+            com.denis.shaormafinder.auth.AccountManager.user.collect { u ->
+                isAdmin = u?.let { com.denis.shaormafinder.auth.ReviewsRepository.isAdmin(it.uid) } ?: false
             }
         }
         // Orașul profilului (unde ești, nu ce răsfoiești): îl trimitem în profil când se schimbă.

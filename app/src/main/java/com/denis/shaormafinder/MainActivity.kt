@@ -159,6 +159,10 @@ sealed class Screen : Parcelable {
 
     @Parcelize
     object RandomRecommender : Screen()
+
+    /** Rapoartele utilizatorilor (doar admin). */
+    @Parcelize
+    object Reports : Screen()
 }
 
 val BackStackSaver = listSaver<SnapshotStateList<Screen>, Screen>(
@@ -238,7 +242,8 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                 onBannerClick = {
                     backStack.add(Screen.RandomRecommender)
                 },
-                viewModel = dashboardViewModel
+                viewModel = dashboardViewModel,
+                onOpenReports = { backStack.add(Screen.Reports) }
             )
         }
 
@@ -311,7 +316,10 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                     onOpenMap = { openMapFor(liveStore) },
                     onBackClick = { popBackStack() },
                     myXp = dashboardViewModel.userPoints.value,
-                    signIn = { dashboardViewModel.signInWithGoogle(it) }
+                    signIn = { dashboardViewModel.signInWithGoogle(it) },
+                    isAdmin = dashboardViewModel.isAdmin,
+                    blockedUsers = dashboardViewModel.blockedUsers,
+                    onBlockUser = { dashboardViewModel.blockUser(it) }
                 )
             } else {
                 // Datele încă nu s-au încărcat (ex: după repornirea aplicației): arătăm măcar harta.
@@ -326,6 +334,16 @@ fun MainApp(dashboardViewModel: DashboardViewModel, onLeftStore: () -> Unit = {}
                     onBackClick = { popBackStack() }
                 )
             }
+        }
+
+        Screen.Reports -> {
+            com.denis.shaormafinder.screens.moderation.ReportsScreen(
+                findStore = { city, key ->
+                    dashboardViewModel.liveAllStores.firstOrNull { it.CityKey == city && it.firebaseKey == key }
+                },
+                onOpenStore = navigateToStore,
+                onBackClick = { popBackStack() }
+            )
         }
 
         is Screen.Map -> {
