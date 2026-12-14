@@ -107,6 +107,14 @@ fun ReviewsSection(
     val top = remember { BringIntoViewRequester() }
     var paged by remember(storePath) { mutableStateOf(false) }
     LaunchedEffect(index) { if (paged) top.bringIntoView() }
+    // Dacă nu s-au putut încărca și revine internetul, reîncercăm singuri (după câteva secunde, cât se reconectează Firebase).
+    val reconnects by com.denis.shaormafinder.utils.NetworkReconnects.count(context).collectAsState()
+    LaunchedEffect(reconnects) {
+        if (reconnects > 0 && failed) {
+            kotlinx.coroutines.delay(5_000)
+            if (failed) reload++
+        }
+    }
 
     LaunchedEffect(storePath, myUid, reload) {
         loading = true

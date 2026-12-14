@@ -248,6 +248,17 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 if (n > 0) syncCloudProfile(force = true)
             }
         }
+        // Dacă verificarea de admin a picat fără internet, o refacem când revine rețeaua.
+        viewModelScope.launch {
+            com.denis.shaormafinder.utils.NetworkReconnects.count(getApplication()).collect { n ->
+                if (n > 0 && !isAdmin) {
+                    kotlinx.coroutines.delay(5_000)
+                    val uid = com.denis.shaormafinder.auth.AccountManager.user.value?.uid ?: return@collect
+                    val admin = com.denis.shaormafinder.auth.ReviewsRepository.isAdmin(uid)
+                    if (com.denis.shaormafinder.auth.AccountManager.user.value?.uid == uid) isAdmin = admin
+                }
+            }
+        }
         // Adminul vede butoanele de moderare și rapoartele; se verifică la fiecare schimbare de cont.
         viewModelScope.launch {
             com.denis.shaormafinder.auth.AccountManager.user.collect { u ->
